@@ -21,6 +21,9 @@ import dev.coms4156.knowledgedrop.repository.DocumentRepository;
 import dev.coms4156.knowledgedrop.retrieval.KeywordIndex;
 import dev.coms4156.knowledgedrop.retrieval.LlmClient;
 import dev.coms4156.knowledgedrop.retrieval.RankedChunk;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -159,7 +162,7 @@ class SummarizationServiceTest {
 
   @Test
   void summarize_deletedDocument_isNotFound() {
-    document.setDeletedAt(java.time.Instant.now());
+    document.setDeletedAt(Instant.now());
 
     assertStatus(new SummarizeRequest(DOC_ID, null), HttpStatus.NOT_FOUND);
   }
@@ -187,6 +190,41 @@ class SummarizationServiceTest {
     when(index.chunksInOrder(DOC_ID)).thenReturn(List.of());
 
     assertStatus(new SummarizeRequest(DOC_ID, null), HttpStatus.INTERNAL_SERVER_ERROR);
+  }
+
+  @Test
+  void summarize_nullChunkList_isInternalError() {
+    when(index.chunksInOrder(DOC_ID)).thenReturn(null);
+
+    assertStatus(new SummarizeRequest(DOC_ID, null), HttpStatus.INTERNAL_SERVER_ERROR);
+    verify(llm, never()).complete(anyString(), anyString());
+  }
+
+  @Test
+  void summarize_indexReadFails_isInternalErrorWithoutLeakingCause() {
+    when(index.chunksInOrder(DOC_ID))
+        .thenThrow(new UncheckedIOException(new IOException("es-host:9200 refused")));
+
+    assertThatThrownBy(() -> service.summarize(client, new SummarizeRequest(DOC_ID, null)))
+        .isInstanceOfSatisfying(
+            ApiException.class,
+            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR))
+        .hasMessageNotContaining("es-host");
+    verify(llm, never()).complete(anyString(), anyString());
+  }
+
+  @Test
+  void summarize_mapCallFails_propagatesWithoutReduce() {
+    int size = SummarizationService.MAX_CONTEXT_CHARS / 2 + 1;
+    String a = "a".repeat(size);
+    String b = "b".repeat(size);
+    when(index.chunksInOrder(DOC_ID)).thenReturn(List.of(chunk(0, a), chunk(1, b)));
+    when(llm.complete(SummarizationService.MAP_SYSTEM_PROMPT, a))
+        .thenThrow(new ApiException(HttpStatus.BAD_GATEWAY, "LLM failed"));
+
+    assertStatus(new SummarizeRequest(DOC_ID, null), HttpStatus.BAD_GATEWAY);
+    verify(llm, times(1)).complete(anyString(), anyString());
+    verify(llm, never()).complete(SummarizationService.MAP_SYSTEM_PROMPT, b);
   }
 
   @Test

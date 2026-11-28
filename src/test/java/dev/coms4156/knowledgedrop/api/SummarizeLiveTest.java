@@ -2,14 +2,12 @@ package dev.coms4156.knowledgedrop.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import com.jayway.jsonpath.JsonPath;
-import dev.coms4156.knowledgedrop.config.KnowledgeDropProperties;
 import dev.coms4156.knowledgedrop.model.DocumentRecord;
 import dev.coms4156.knowledgedrop.model.DocumentStatus;
 import dev.coms4156.knowledgedrop.repository.DocumentRepository;
@@ -25,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -40,12 +39,15 @@ import org.springframework.web.context.WebApplicationContext;
  * Runs summarize for real, end to end: upload through the API, real ingestion (Tika, the embedding
  * service, Elasticsearch), then {@code POST /knowledgeDrop/summarize} against the real Gemini API.
  *
- * <p>Skipped unless an LLM key is configured ({@code LLM_API_KEY} in {@code .env} or the
- * environment), so CI and anyone without a key are not affected. Fails with a clear message if the
- * key is set but Elasticsearch or the embedding service is down. To run it:
+ * <p>Runs only when {@code LLM_API_KEY} is set in the shell environment, like {@code
+ * GeminiLlmClientLiveTest}. A key that is only in {@code .env} does not enable it, so {@code
+ * ./mvnw verify} never makes real Gemini calls or waits on ingestion. Some assertions depend on
+ * the model's output, which is another reason it is opt-in. Fails with a clear message if the key
+ * is set but Elasticsearch or the embedding service is down. To run it:
  *
  * <pre>
  * docker compose up -d
+ * set -a; . ./.env; set +a
  * ./mvnw -Dtest=SummarizeLiveTest test
  * </pre>
  *
@@ -54,6 +56,7 @@ import org.springframework.web.context.WebApplicationContext;
 @SpringBootTest
 @ActiveProfiles("test")
 @Tag("live")
+@EnabledIfEnvironmentVariable(named = "LLM_API_KEY", matches = ".+")
 class SummarizeLiveTest {
 
   private static final Duration INGEST_TIMEOUT = Duration.ofMinutes(3);
@@ -75,7 +78,6 @@ class SummarizeLiveTest {
           + "northern shore by 2027 to filter runoff before it reaches the lake.";
 
   @Autowired private WebApplicationContext context;
-  @Autowired private KnowledgeDropProperties properties;
   @Autowired private DocumentRepository documentRepository;
   @Autowired private IngestionService ingestionService;
   @Autowired private ElasticsearchClient elasticsearch;
@@ -87,10 +89,6 @@ class SummarizeLiveTest {
 
   @BeforeEach
   void setUp() throws Exception {
-    String apiKey = properties.llm().apiKey();
-    assumeTrue(
-        apiKey != null && !apiKey.isBlank(),
-        "LLM_API_KEY is not set (in .env or the environment), skipping live summarize tests");
     requireServicesRunning();
     mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
     token = registerClient();
