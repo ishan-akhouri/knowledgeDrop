@@ -500,6 +500,20 @@ Checkstyle, PMD, and JaCoCo are enforced: `./mvnw verify` (and CI) fails on any 
 
 Coverage is a ratchet. The minimum starts at the current baseline and is raised as features and tests land, never lowered. The target is 85% or more by project completion. Each feature PR includes its own tests.
 
+## Design decisions
+
+- **Empty retrieval results are successful responses.** A valid, authenticated similarity request
+  returns HTTP 200 with `{"results":[]}` when the caller has no ready, non-deleted documents
+  or no eligible matches. This applies to vector, keyword, and hybrid modes and deliberately
+  replaces the original TODO requiring an error. An empty collection is a normal search outcome;
+  clients should be able to use the same response shape for empty and populated collections.
+- **Compare must use the same empty-results contract when implemented.** No ready documents or
+  no matches in any mode returns HTTP 200 with
+  `{"vector":[],"keyword":[],"hybrid":[],"overlap":[]}`. When only some modes have matches,
+  the other modes return empty arrays. Compare is currently a 501 stub; its implementation TODO
+  and placeholder tests track this requirement. Invalid requests, authentication failures, and
+  retrieval dependency failures remain errors rather than being converted into empty results.
+
 ## Design Assumptions
 
 - Spring Boot 4.1 on Java 17; package `dev.coms4156.knowledgedrop`.

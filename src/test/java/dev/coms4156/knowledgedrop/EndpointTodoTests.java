@@ -109,6 +109,18 @@ class EndpointTodoTests {
   @Disabled("TODO(compare)")
   void compare_scopesResultsToCallingClient() {}
 
+  @Test
+  @Disabled("TODO(compare): HTTP 200 with four empty arrays, per README Design decisions")
+  void compare_clientHasNoReadyDocuments_returnsEmptyResultsWith200() {}
+
+  @Test
+  @Disabled("TODO(compare): HTTP 200 with four empty arrays, per README Design decisions")
+  void compare_noMatches_returnsEmptyResultsWith200() {}
+
+  @Test
+  @Disabled("TODO(compare): modes without matches must have empty arrays")
+  void compare_onlySomeModesMatch_keepsOtherModesEmpty() {}
+
   // ---- POST /knowledgeDrop/eval
   @Test
   @Disabled("TODO(eval)")

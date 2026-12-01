@@ -147,10 +147,12 @@ class SimilarityControllerTest {
     verifyNoInteractions(embeddings, vectors, keywords);
   }
 
-  @Test
-  void emptyCollectionReturnsEmptyResults() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"vector", "keyword", "hybrid"})
+  void emptyCollectionReturnsEmptyResults(String mode) throws Exception {
     mvc.perform(post("/knowledgeDrop/similarity").header("Authorization", "Bearer " + token)
-            .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"sample\",\"k\":null}"))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"text\":\"sample\",\"k\":null,\"mode\":\"" + mode + "\"}"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.results").isEmpty());
   }
 
