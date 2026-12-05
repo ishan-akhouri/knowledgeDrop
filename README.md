@@ -54,7 +54,7 @@ Protected endpoints require the token returned by registration. Register first, 
 
 - **Ingestion is deferred.** The asynchronous ingestion method currently throws a not-implemented error, which is logged after a new-name upload. The file remains readable, but its record stays `processing`; it does not become `ready` or searchable.
 - **Document deletion and same-name replacement are incomplete and excluded from the demonstrated MVP.** Both call the unimplemented `deleteChunks` method and return HTTP 501 after database changes have committed. Deletion leaves the document soft-deleted; replacement overwrites the stored file and creates a new record but does not start its ingestion. Do not treat the error as evidence that no changes occurred.
-- **Question answering, comparison, evaluation, summarization, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
+- **Comparison, evaluation, summarization, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Question answering (`ask`) is built, but answers only come from `ready` documents, so it depends on ingestion. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
 
 ### Deployed instance
 
@@ -299,7 +299,7 @@ Registration and health checks require no token.
 
 | Method | Endpoint | Inputs | Behavior |
 |---|---|---|---|
-| POST | `/knowledgeDrop/ask` | Token, question, optional `k` (default 5) | Runs hybrid retrieval (vector plus BM25, merged with RRF) over the client's `ready` documents, passes the top `k` chunks to an LLM, and returns the answer with citations (document ID, filename, page, snippet). Says so if nothing relevant is found. |
+| POST | `/knowledgeDrop/ask` | Token, question, optional `k` (default 5) | Runs hybrid retrieval (vector plus BM25, merged with RRF) over the client's `ready` documents, passes the top `k` chunks to an LLM that may answer only from them, and returns the answer with citations (document ID, filename, page, snippet) for the chunks the answer cites. If nothing relevant is retrieved, or the LLM finds no answer in the chunks, returns HTTP 200 with "The answer was not found in your documents." and no citations. Returns HTTP 409 if the client has no `ready` documents, HTTP 400 for a blank question or `k` outside 1–10000, and the LLM client's HTTP 502/503 errors. |
 | POST | `/knowledgeDrop/similarity` | Token, text to compare, optional `k` (default 5), optional `mode` (default `vector`) | Searches with vector, keyword, or hybrid retrieval, and returns the top `k` documents with ID, filename, similarity score, and best-matching snippet. |
 
 #### Similarity requests
@@ -448,7 +448,7 @@ Endpoint logic that is not built yet is marked with a `TODO:` comment that names
 | `DELETE client/delete` | **Built** (client and document record soft-deletion; stored files and index data retained) | `ClientService.delete` |
 | `GET health` | To do | `HealthService.check` |
 | Ingestion pipeline (extract, chunk, embed, index, status) and chunk deletion | **Built** | `IngestionService` |
-| `POST ask` | **DEFERRED** (LLM + embeddings) | `AskService.ask` |
+| `POST ask` | **Built** (hybrid retrieval, LLM answer with cited chunks; needs `ready` documents) | `AskService.ask`, `RetrievalService.hybrid` |
 | `POST similarity` | **Built** (selectable retrieval mode, best chunk per ready document) | `AskService.similarity`, `RetrievalService.similarity` |
 | `POST compare` | **DEFERRED** (embeddings) | `SearchService.compare` |
 | `POST eval` | **DEFERRED** (embeddings) | `SearchService.eval` |
@@ -507,6 +507,14 @@ Coverage is a ratchet. The minimum starts at the current baseline and is raised 
   or no eligible matches. This applies to vector, keyword, and hybrid modes and deliberately
   replaces the original TODO requiring an error. An empty collection is a normal search outcome;
   clients should be able to use the same response shape for empty and populated collections.
+- **Ask distinguishes "no documents" from "no answer".** A client with no ready, non-deleted
+  documents gets HTTP 409 with a reason, because there is nothing to answer from. A client with
+  ready documents whose question matches nothing, or whose matches do not contain the answer,
+  gets HTTP 200 with "The answer was not found in your documents." and an empty `citations`
+  list. The LLM is told to answer only from the numbered chunks and cite them as `[n]`; only the
+  cited chunks are returned as citations (all retrieved chunks if the answer cites none), and the
+  answer's markers are renumbered to their positions in that list, so `[n]` in the answer always
+  means the n-th citation.
 - **Compare must use the same empty-results contract when implemented.** No ready documents or
   no matches in any mode returns HTTP 200 with
   `{"vector":[],"keyword":[],"hybrid":[],"overlap":[]}`. When only some modes have matches,
@@ -534,6 +542,16 @@ One test calls the real API and runs only when the key is in your shell environm
 ```bash
 set -a; . ./.env; set +a
 ./mvnw -Dtest=GeminiLlmClientLiveTest test
+```
+
+`AskLiveTest` checks that the model follows the ask prompt: it answers only from the given
+excerpts, cites them as `[n]`, and replies with the exact not-found sentence when the excerpts
+lack the answer. It reads the key from `.env` and is skipped without one. Its prompt tests need only
+the key; its end-to-end test also needs Elasticsearch and the embedding service (5 Gemini calls):
+
+```bash
+docker compose up -d
+./mvnw -Dtest=AskLiveTest test
 ```
 
 ## Embedding service
