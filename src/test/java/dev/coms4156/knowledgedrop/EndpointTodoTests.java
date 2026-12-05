@@ -87,19 +87,6 @@ class EndpointTodoTests {
   @Disabled("TODO(list)")
   void list_clientWithNoDocuments_returnsEmptyList() {}
 
-  // ---- POST /knowledgeDrop/ask
-  @Test
-  @Disabled("TODO(ask)")
-  void ask_returnsAnswerWithCitations() {}
-
-  @Test
-  @Disabled("TODO(ask)")
-  void ask_nothingRelevant_returnsNotFoundStatementWith200() {}
-
-  @Test
-  @Disabled("TODO(ask)")
-  void ask_clientHasNoReadyDocuments_returnsError() {}
-
   // ---- POST /knowledgeDrop/compare
   @Test
   @Disabled("TODO(compare)")

@@ -6,6 +6,7 @@ import dev.coms4156.knowledgedrop.model.DocumentRecord;
 import dev.coms4156.knowledgedrop.model.DocumentStatus;
 import dev.coms4156.knowledgedrop.repository.DocumentRepository;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -216,6 +217,33 @@ public class RetrievalService {
         .map(chunk -> new SimilarDocument(chunk.documentId(),
             eligible.get(chunk.documentId()).getName(), chunk.score(), chunk.text()))
         .toList();
+  }
+
+  /**
+   * Checks whether the client has any ready, non-deleted document to retrieve from.
+   *
+   * @param clientId the authenticated owner
+   * @return true if at least one document is ready
+   */
+  public boolean hasReadyDocuments(UUID clientId) {
+    return documents.existsByOwnerIdAndStatusAndDeletedAtIsNull(clientId, DocumentStatus.READY);
+  }
+
+  /**
+   * Looks up the filenames of the client's ready, non-deleted documents among the given IDs.
+   *
+   * @param clientId the authenticated owner
+   * @param documentIds document IDs to resolve
+   * @return filename by document ID; IDs that are not ready or not owned are absent
+   */
+  public Map<UUID, String> readyDocumentNames(UUID clientId, Collection<UUID> documentIds) {
+    if (documentIds.isEmpty()) {
+      return Map.of();
+    }
+    return documents.findAllByOwnerIdAndIdIn(clientId, documentIds).stream()
+        .filter(document -> document.getStatus() == DocumentStatus.READY
+            && document.getDeletedAt() == null)
+        .collect(Collectors.toMap(DocumentRecord::getId, DocumentRecord::getName));
   }
 
   // TODO: compare: a method returning all three modes plus the overlap summary input, for POST

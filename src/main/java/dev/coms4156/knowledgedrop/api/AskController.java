@@ -30,7 +30,7 @@ public class AskController {
     this.qaService = qaService;
   }
 
-  /** Answers a question from the caller's documents, with citations. TODO(ask). */
+  /** Answers a question from the caller's documents, with citations. */
   @PostMapping("/ask")
   public AskResponse ask(
       @RequestAttribute(AuthInterceptor.CLIENT_ATTRIBUTE) ClientRecord client,

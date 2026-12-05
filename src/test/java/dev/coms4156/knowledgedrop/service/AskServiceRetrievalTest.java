@@ -1,0 +1,142 @@
+package dev.coms4156.knowledgedrop.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import dev.coms4156.knowledgedrop.api.dto.AskRequest;
+import dev.coms4156.knowledgedrop.api.dto.AskResponse;
+import dev.coms4156.knowledgedrop.api.dto.Citation;
+import dev.coms4156.knowledgedrop.config.KnowledgeDropProperties;
+import dev.coms4156.knowledgedrop.exception.ApiException;
+import dev.coms4156.knowledgedrop.model.ClientRecord;
+import dev.coms4156.knowledgedrop.retrieval.LlmClient;
+import dev.coms4156.knowledgedrop.retrieval.RankedChunk;
+import dev.coms4156.knowledgedrop.retrieval.RetrievalService;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class AskServiceRetrievalTest {
+  private final RetrievalService retrieval = mock(RetrievalService.class);
+  private final LlmClient llm = mock(LlmClient.class);
+  private final ClientRecord client = new ClientRecord("test", "hash");
+  private final AskService service = new AskService(retrieval, llm, new KnowledgeDropProperties(
+      null, null, new KnowledgeDropProperties.Retrieval(5, 60, 50), null, null));
+  private final UUID owner = UUID.randomUUID();
+  private final UUID docA = UUID.randomUUID();
+  private final UUID docB = UUID.randomUUID();
+
+  @BeforeEach
+  void setOwner() {
+    ReflectionTestUtils.setField(client, "id", owner);
+    when(retrieval.hasReadyDocuments(owner)).thenReturn(true);
+  }
+
+  private void twoChunksFor(String question, int k) {
+    when(retrieval.hybrid(owner, question, k)).thenReturn(List.of(
+        new RankedChunk(docA + ":0", docA, 3, "first", 1, 0.9),
+        new RankedChunk(docB + ":1", docB, 0, "second", 2, 0.7)));
+    when(retrieval.readyDocumentNames(owner, Set.of(docA, docB)))
+        .thenReturn(Map.of(docA, "a.pdf", docB, "b.txt"));
+  }
+
+  @Test
+  void sendsSystemPromptAndNumberedContextAndKeepsOnlyCitedChunks() {
+    twoChunksFor("what?", 5);
+    String expectedPrompt = "Question: what?\n\nContext:\n"
+        + "\n[1] a.pdf, page 3\nfirst\n"
+        + "\n[2] b.txt\nsecond\n";
+    when(llm.complete(AskService.SYSTEM_PROMPT, expectedPrompt))
+        .thenReturn("  The answer is second [2].  ");
+
+    AskResponse response = service.ask(client, new AskRequest("what?", null));
+
+    assertThat(response.answer()).isEqualTo("The answer is second [2].");
+    assertThat(response.citations()).containsExactly(new Citation(docB, "b.txt", null, "second"));
+  }
+
+  @Test
+  void keepsAllCitationsInRankOrderWhenAnswerHasNoValidMarkers() {
+    twoChunksFor("q", 2);
+    when(llm.complete(eq(AskService.SYSTEM_PROMPT), anyString()))
+        .thenReturn("An answer [9] [99999999999].");
+
+    assertThat(service.ask(client, new AskRequest("q", 2)).citations()).containsExactly(
+        new Citation(docA, "a.pdf", 3, "first"),
+        new Citation(docB, "b.txt", null, "second"));
+    verify(retrieval).hybrid(owner, "q", 2);
+  }
+
+  @Test
+  void dropsChunksWhoseDocumentIsNoLongerReady() {
+    when(retrieval.hybrid(owner, "q", 5)).thenReturn(List.of(
+        new RankedChunk(docB + ":0", docB, 1, "stale", 1, 0.9),
+        new RankedChunk(docA + ":0", docA, 1, "kept", 2, 0.8)));
+    when(retrieval.readyDocumentNames(owner, Set.of(docA, docB)))
+        .thenReturn(Map.of(docA, "r.pdf"));
+    when(llm.complete(eq(AskService.SYSTEM_PROMPT), anyString())).thenReturn("Yes [1].");
+
+    assertThat(service.ask(client, new AskRequest("q", null)).citations())
+        .containsExactly(new Citation(docA, "r.pdf", 1, "kept"));
+  }
+
+  @Test
+  void returnsNotFoundWithoutCallingLlmWhenNothingRetrieved() {
+    when(retrieval.hybrid(owner, "q", 5)).thenReturn(List.of());
+
+    AskResponse response = service.ask(client, new AskRequest("q", null));
+
+    assertThat(response.answer()).isEqualTo(AskService.NOT_FOUND_ANSWER);
+    assertThat(response.citations()).isEmpty();
+    verifyNoInteractions(llm);
+  }
+
+  @Test
+  void returnsNotFoundWithoutCitationsWhenLlmSaysContextLacksAnswer() {
+    twoChunksFor("q", 5);
+    when(llm.complete(eq(AskService.SYSTEM_PROMPT), anyString()))
+        .thenReturn(AskService.NOT_FOUND_ANSWER + "\n");
+
+    AskResponse response = service.ask(client, new AskRequest("q", null));
+
+    assertThat(response.answer()).isEqualTo(AskService.NOT_FOUND_ANSWER);
+    assertThat(response.citations()).isEmpty();
+  }
+
+  @Test
+  void rejectsWithConflictWhenClientHasNoReadyDocuments() {
+    when(retrieval.hasReadyDocuments(owner)).thenReturn(false);
+
+    assertThatThrownBy(() -> service.ask(client, new AskRequest("q", null)))
+        .isInstanceOfSatisfying(ApiException.class,
+            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT))
+        .hasMessageContaining("No ready documents");
+    verify(retrieval, never()).hybrid(any(), anyString(), anyInt());
+    verifyNoInteractions(llm);
+  }
+
+  @Test
+  void rejectsInvalidInputsWithoutRetrieval() {
+    assertThatThrownBy(() -> service.ask(client, new AskRequest(" ", null)))
+        .isInstanceOf(ApiException.class).hasMessage("question must not be blank");
+    assertThatThrownBy(() -> service.ask(client, new AskRequest("q", 0)))
+        .isInstanceOf(ApiException.class).hasMessageContaining("k must be greater");
+    assertThatThrownBy(() -> service.ask(client, new AskRequest("q", 10001)))
+        .isInstanceOf(ApiException.class).hasMessageContaining("k must be less");
+    verifyNoInteractions(retrieval, llm);
+  }
+}
