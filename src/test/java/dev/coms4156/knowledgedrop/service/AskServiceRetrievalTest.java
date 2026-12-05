@@ -21,6 +21,8 @@ import dev.coms4156.knowledgedrop.model.ClientRecord;
 import dev.coms4156.knowledgedrop.retrieval.LlmClient;
 import dev.coms4156.knowledgedrop.retrieval.RankedChunk;
 import dev.coms4156.knowledgedrop.retrieval.RetrievalService;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,7 +67,7 @@ class AskServiceRetrievalTest {
 
     AskResponse response = service.ask(client, new AskRequest("what?", null));
 
-    assertThat(response.answer()).isEqualTo("The answer is second [2].");
+    assertThat(response.answer()).isEqualTo("The answer is second [1].");
     assertThat(response.citations()).containsExactly(new Citation(docB, "b.txt", null, "second"));
   }
 
@@ -75,10 +77,49 @@ class AskServiceRetrievalTest {
     when(llm.complete(eq(AskService.SYSTEM_PROMPT), anyString()))
         .thenReturn("An answer [9] [99999999999].");
 
-    assertThat(service.ask(client, new AskRequest("q", 2)).citations()).containsExactly(
+    AskResponse response = service.ask(client, new AskRequest("q", 2));
+
+    assertThat(response.answer()).isEqualTo("An answer [9] [99999999999].");
+    assertThat(response.citations()).containsExactly(
         new Citation(docA, "a.pdf", 3, "first"),
         new Citation(docB, "b.txt", null, "second"));
     verify(retrieval).hybrid(owner, "q", 2);
+  }
+
+  @Test
+  void renumbersMarkersToMatchReturnedCitations() {
+    List<RankedChunk> chunks = new ArrayList<>();
+    for (int i = 1; i <= 5; i++) {
+      UUID doc = UUID.randomUUID();
+      chunks.add(new RankedChunk(doc + ":0", doc, 0, "text " + i, i, 1.0 / i));
+    }
+    Map<UUID, String> names = new HashMap<>();
+    chunks.forEach(chunk -> names.put(chunk.documentId(), "doc.md"));
+    when(retrieval.hybrid(owner, "q", 5)).thenReturn(chunks);
+    when(retrieval.readyDocumentNames(eq(owner), any())).thenReturn(names);
+    // The case seen in the portal: [1] and [5] cited out of 5, plus a repeat and a bad marker.
+    when(llm.complete(eq(AskService.SYSTEM_PROMPT), anyString()))
+        .thenReturn("Primary pays first [1]. Birthday rule [1][5]. COBRA [5]. Unknown [7].");
+
+    AskResponse response = service.ask(client, new AskRequest("q", null));
+
+    assertThat(response.answer())
+        .isEqualTo("Primary pays first [1]. Birthday rule [1][2]. COBRA [2]. Unknown [7].");
+    assertThat(response.citations()).extracting(Citation::snippet)
+        .containsExactly("text 1", "text 5");
+  }
+
+  @Test
+  void ordersCitationsByRetrievalRankEvenWhenCitedOutOfOrder() {
+    twoChunksFor("q", 5);
+    when(llm.complete(eq(AskService.SYSTEM_PROMPT), anyString()))
+        .thenReturn("Second fact [2], then first fact [1].");
+
+    AskResponse response = service.ask(client, new AskRequest("q", null));
+
+    assertThat(response.answer()).isEqualTo("Second fact [2], then first fact [1].");
+    assertThat(response.citations()).extracting(Citation::snippet)
+        .containsExactly("first", "second");
   }
 
   @Test

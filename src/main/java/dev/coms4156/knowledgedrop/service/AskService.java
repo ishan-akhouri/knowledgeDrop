@@ -11,6 +11,8 @@ import dev.coms4156.knowledgedrop.model.ClientRecord;
 import dev.coms4156.knowledgedrop.retrieval.LlmClient;
 import dev.coms4156.knowledgedrop.retrieval.RankedChunk;
 import dev.coms4156.knowledgedrop.retrieval.RetrievalService;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -91,7 +93,7 @@ public class AskService {
     if (answer == null || answer.isBlank() || answer.strip().startsWith(NOT_FOUND_ANSWER)) {
       return new AskResponse(NOT_FOUND_ANSWER, List.of());
     }
-    return new AskResponse(answer.strip(), citedBy(answer, citations));
+    return withCitedSources(answer.strip(), citations);
   }
 
   /**
@@ -116,28 +118,52 @@ public class AskService {
   }
 
   /**
-   * Keeps the citations the answer refers to by number, in their original order.
+   * Keeps the citations the answer refers to by number, in their original order, and renumbers
+   * the answer's markers to match their positions in the returned list. For example, if the answer
+   * cites {@code [1]} and {@code [5]}, two citations are returned and {@code [5]} becomes
+   * {@code [2]}, so the text and the citation list always agree.
    *
    * <p>If the answer has no valid markers, all retrieved citations are kept so the caller can
-   * still see the context the answer came from.
+   * still see the context the answer came from; the numbering is then already consistent. Markers
+   * outside the retrieved range are left as they are.
+   *
+   * @param answer the LLM's answer, numbered against the prompt's excerpts
+   * @param retrieved the excerpts sent to the LLM, in prompt order
+   * @return the answer with renumbered markers and the cited excerpts
    */
-  static List<Citation> citedBy(String answer, List<Citation> citations) {
+  static AskResponse withCitedSources(String answer, List<Citation> retrieved) {
     Set<Integer> used = new TreeSet<>();
     Matcher matcher = CITATION_MARKER.matcher(answer);
     while (matcher.find()) {
-      String digits = matcher.group(1);
-      if (digits.length() > 6) {
-        continue;
-      }
-      int number = Integer.parseInt(digits);
-      if (number >= 1 && number <= citations.size()) {
+      int number = markerNumber(matcher.group(1), retrieved.size());
+      if (number > 0) {
         used.add(number);
       }
     }
     if (used.isEmpty()) {
-      return citations;
+      return new AskResponse(answer, retrieved);
     }
-    return used.stream().map(number -> citations.get(number - 1)).toList();
+    Map<Integer, Integer> renumbered = new HashMap<>();
+    List<Citation> cited = new ArrayList<>();
+    for (int number : used) {
+      cited.add(retrieved.get(number - 1));
+      renumbered.put(number, cited.size());
+    }
+    String text = CITATION_MARKER.matcher(answer).replaceAll(marker -> {
+      int number = markerNumber(marker.group(1), retrieved.size());
+      return number > 0
+          ? "[" + renumbered.get(number) + "]" : Matcher.quoteReplacement(marker.group());
+    });
+    return new AskResponse(text, List.copyOf(cited));
+  }
+
+  /** Returns the marker's excerpt number, or 0 if it does not name one of the excerpts. */
+  private static int markerNumber(String digits, int excerptCount) {
+    if (digits.length() > 6) {
+      return 0;
+    }
+    int number = Integer.parseInt(digits);
+    return number >= 1 && number <= excerptCount ? number : 0;
   }
 
   /**

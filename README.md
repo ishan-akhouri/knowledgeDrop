@@ -512,7 +512,9 @@ Coverage is a ratchet. The minimum starts at the current baseline and is raised 
   ready documents whose question matches nothing, or whose matches do not contain the answer,
   gets HTTP 200 with "The answer was not found in your documents." and an empty `citations`
   list. The LLM is told to answer only from the numbered chunks and cite them as `[n]`; only the
-  cited chunks are returned as citations (all retrieved chunks if the answer cites none).
+  cited chunks are returned as citations (all retrieved chunks if the answer cites none), and the
+  answer's markers are renumbered to their positions in that list, so `[n]` in the answer always
+  means the n-th citation.
 - **Compare must use the same empty-results contract when implemented.** No ready documents or
   no matches in any mode returns HTTP 200 with
   `{"vector":[],"keyword":[],"hybrid":[],"overlap":[]}`. When only some modes have matches,
