@@ -63,7 +63,7 @@ export function LibraryPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page wide">
       <div className="page-head">
         <h1>Document library</h1>
         <div className="page-head-actions">

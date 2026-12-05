@@ -254,6 +254,9 @@ button:focus-visible {
 .page.narrow {
   max-width: 680px;
 }
+.page.wide {
+  max-width: 1400px;
+}
 .page > * + * {
   margin-top: 1rem;
 }
