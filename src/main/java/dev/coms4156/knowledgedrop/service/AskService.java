@@ -208,7 +208,7 @@ public class AskService {
       throw ApiException.badRequest("k must be less than or equal to 10000");
     }
     String mode = request.mode() == null ? "vector" : request.mode();
-    if (!java.util.Set.of("vector", "keyword", "hybrid").contains(mode)) {
+    if (!Set.of("vector", "keyword", "hybrid").contains(mode)) {
       throw ApiException.badRequest("mode must be one of: vector, keyword, hybrid");
     }
     return new SimilarityResponse(retrieval.similarity(client.getId(), request.text(), k, mode));

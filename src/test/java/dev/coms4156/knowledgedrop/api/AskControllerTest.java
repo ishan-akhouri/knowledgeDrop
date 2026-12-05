@@ -146,7 +146,7 @@ class AskControllerTest {
   }
 
   @Test
-  void invalidKReturns400() throws Exception {
+  void invalidLimitReturns400() throws Exception {
     ask("{\"question\":\"" + QUESTION + "\",\"k\":0}").andExpect(status().isBadRequest());
     verifyNoInteractions(embeddings, vectors, keywords, llm);
   }
