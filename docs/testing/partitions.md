@@ -2,7 +2,7 @@
 
 AI-generated documentation by OpenAI Codex, checked against test source. Scope: the current supported Java service. Compare/eval mappings are commented out and their retained stubs are outside the supported API. The Python embedding server is exercised through real HTTP integration tests, not included in Java coverage. Tests named below are executable evidence, except the explicitly listed disabled regressions at the end.
 
-Run `python3 scripts/check-test-matrix.py` to catch stale class/method references. CI runs this check and the entire Java suite on H2 and PostgreSQL. See [integration and CI setup](integrations.md) for real dependencies, doubles, grouping, evidence and limitations.
+Run `python3 scripts/check-test-matrix.py` to catch stale class/method references. CI runs this check and the Java suite on H2. The same suite is also verified manually on PostgreSQL. See [integration and CI setup](integrations.md) for real dependencies, doubles, grouping, evidence and limitations.
 
 ## Partition conventions
 
@@ -84,4 +84,4 @@ This map distinguishes existing evidence from desired coverage; a high branch pe
 - Actual huge HTTP uploads, nginx's 512 MB limit, and OS disk-full/permissions failures are not reproduced by the metadata doubles. Missing-file and corrupt-file errors do use real files.
 - Numerical algorithms use representative boundaries, not every possible combination. Embedding batches are tested across multiple batches; batch-size−1/at/+1 is checked by `SentenceTransformersEmbeddingClientTest#embedAll_batchBoundaryPreservesCountAndOrder`. Cleanup cutoff−1 ms/at/+1 ms is checked by `ChunkCleanupJobIntegrationTest#stuckCutoffIsExclusiveAtMillisecondBoundaries`.
 - Document names and create/read/replace/delete/recreate are also exercised by the HTTP lifecycle test. Injected storage/database failures and every deletion ingestion-state combination still have service-level evidence rather than repeated HTTP tests. No claim is made that every unit partition is also an API partition test.
-- HealthService is still a stub. Hosted Gemini tests require credentials and a separate requested CI run. Neither the local HTTP contract server nor mocked health-down responses proves remote availability.
+- HealthService is still a stub. Hosted Gemini tests require credentials and a separate manual live run. Neither the local HTTP contract server nor mocked health-down responses proves remote availability.

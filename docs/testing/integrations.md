@@ -7,7 +7,7 @@ AI-generated documentation by OpenAI Codex. This describes executable tests and 
 | Assembly / class test group | Real components | Doubles and setup/teardown | Evidence |
 |---|---|---|---|
 | API → authentication → service → repositories | Spring MVC, Bean Validation, AuthInterceptor, ClientService, JPA and database; document lifecycle also real filesystem | Per-case UUIDs; shared Spring contexts and `@BeforeEach` MockMvc. Some classes mock ingestion, index or LLM to isolate errors. | `ApiAuthIntegrationTest`, `DocumentListIntegrationTest`, `ClientDeletionIntegrationTest`, `DocumentLifecycleApiTest`, `ApiBoundaryPartitionsTest`, `AskControllerTest`, `SimilarityControllerTest`, `SummarizeControllerTest` |
-| Client deletion transaction and row locking | ClientService, both repositories, actual DB transaction/locking | Spy injects document update failure; concurrent requests use a latch. Same tests run on both DB engines. | `ClientDeletionIntegrationTest`: rollback, simultaneous delete, token invalidation and other-owner isolation |
+| Client deletion transaction and row locking | ClientService, both repositories, actual DB transaction/locking | Spy injects document update failure; concurrent requests use a latch. Same tests run on H2 in CI and on PostgreSQL in manual verification. | `ClientDeletionIntegrationTest`: rollback, simultaneous delete, token invalidation and other-owner isolation |
 | DocumentService class lifecycle | create → read → replace → read → delete, filesystem bytes and hashes; public list/pageable navigation | Mock repository/transaction/index collaborators for unit failures; temporary storage for real file round trips | `DocumentServiceTest`, `DocumentServiceCreateEdgeCasesTest`, `DocumentServiceReadEdgeCasesTest`, `DocumentServiceDeleteTest`, `DocumentServiceListTest`, `DocumentServicePageableTest`; HTTP reuse in `DocumentLifecycleApiTest` |
 | FileStorage class/external filesystem | Actual directory creation, binary read/write, replacement and missing files | JUnit `@TempDir` automatically removes files; no filesystem mock | `FileStorageTest`, real-storage cases in DocumentService tests |
 | Ingestion vs deletion race | IngestionService and real repository conditional status updates | Controlled embeddings/index doubles trigger deletion at specific points; status is reloaded from DB | `IngestionDeleteRaceIntegrationTest` |
@@ -17,7 +17,7 @@ AI-generated documentation by OpenAI Codex. This describes executable tests and 
 | Java embedding adapter → Python server/model | Real HTTP to the configured sentence-transformers service; batch order, vector dimension, normalization, relative semantic similarity | Fixed non-sensitive texts; the model is real, not mocked | `SentenceTransformersEmbeddingClientIntegrationTest` |
 | Embedding → Elasticsearch → retrieval assembly | Real embedding service and both real stores | Fixed fixture chunks; unique test indices cleaned after each test | `EmbeddingRetrievalEndToEndTest` (service-internal integration, not the portal E2E checklist) |
 | LLM adapter → real HTTP transport | GeminiLlmClient, RestClient, HTTP serialization/parser, Unicode and retry handling over a real loopback socket | JDK HttpServer emulates Gemini protocol; new ephemeral port per case, stopped in teardown; fake key | `GeminiHttpIntegrationTest`; reuses actual production client rather than substituting it. Hosted availability is not exercised. |
-| Hosted Gemini → ask/summarize | Real provider; live service ingestion and retrieval in the end-to-end cases | Non-sensitive fixture documents. Some prompt-focused Ask cases use retrieval doubles; the upload/answer case uses real retrieval. Requires a key and model. | `GeminiLlmClientLiveTest`, `AskLiveTest`, `SummarizeLiveTest`; separate CI dispatch described below |
+| Hosted Gemini → ask/summarize | Real provider; live service ingestion and retrieval in the end-to-end cases | Non-sensitive fixture documents. Some prompt-focused Ask cases use retrieval doubles; the upload/answer case uses real retrieval. Requires a key and model. | `GeminiLlmClientLiveTest`, `AskLiveTest`, `SummarizeLiveTest`; manual live commands described below |
 | PostgreSQL committed persistence | JPA repository writes, then reads using two newly opened physical JDBC connections (outside JPA's cache/pool), plus owner-scoped repository lookups | Dedicated disposable PostgreSQL DB; rows cleaned in finally. No surrounding test transaction. | `PostgresPersistenceIntegrationTest`; enabled only for PostgreSQL. This checks committed data across connections, not restarting the database/server process. |
 | Remaining multi-method logic classes | AskService citation shaping, SummarizationService grouping/map-reduce, RetrievalService modes/grouping, RrfMerger and MetricsCalculator algorithms, model transitions | Shared fixtures/doubles within their test classes; parameterized boundaries; no test ordering dependency | Method-level links in [partitions.md](partitions.md) |
 
@@ -58,16 +58,24 @@ Without a live Gemini key, the historical placeholders, three known ingestion re
 
 ## CI execution and reports
 
-[CI workflow](../../.github/workflows/ci.yml) runs on pull requests, main pushes, tag pushes and manual dispatch:
+[CI workflow](../../.github/workflows/ci.yml) retains the original single build job on pull requests and main pushes:
 
-1. Provision Elasticsearch, the real embedding service and a disposable PostgreSQL database.
+1. Provision Elasticsearch and the real embedding service, as before.
 2. Validate the partition matrix's named test references against source.
-3. Run `./mvnw -B -ntp clean verify` in separate H2 and PostgreSQL matrix jobs. This runs unit, API, class, internal integration, filesystem, embedding, Elasticsearch and loopback-HTTP tests, plus Checkstyle, PMD and both 80% branch gates.
-4. Even on failure, produce a machine-readable summary and upload full Maven log, Surefire reports, JaCoCo HTML/XML/CSV, Checkstyle XML and PMD XML. Artifact names include database and commit SHA. Missing reports on a failed setup must not be interpreted as passing tests.
+3. Run the original `./mvnw -B -ntp verify` command with H2. This includes unit, API, class, internal integration, filesystem, embedding, Elasticsearch and loopback-HTTP tests, plus Checkstyle, PMD and both 80% branch gates.
+4. Upload the original `jacoco-report` artifact and a separate `verification-reports` artifact containing Surefire, Checkstyle and PMD reports, including on failure. Missing reports on a failed setup must not be interpreted as passing tests. Full build logs remain available in GitHub Actions.
 
-Hosted Gemini calls are separately available through **Actions → CI → Run workflow → run_live = true** on a trusted branch. Configure repository secret `LLM_API_KEY` and variable `LLM_MODEL` with your provisioned model first. The step fails clearly if either is missing; it runs all three live classes and uploads a separate `live-gemini-<sha>` artifact. Secrets are not sent to fork PRs. Deterministic transport/contract tests run in every normal CI job, but they do not replace actual hosted-provider evidence.
+PostgreSQL verification uses the manual commands above; there is no database matrix or PostgreSQL CI service. Hosted Gemini testing is also manual, using a configured local key/model:
 
-The workflow changes are local until committed/pushed; no new GitHub Actions run is claimed here. A release tag triggers verification but does not itself prove success. After the final tagged run passes, download its `verification-h2-<sha>` and `verification-postgres-<sha>` artifacts into a dated `reports/ci/` folder, include the generated summary's real run URL and commit, and link the reports from the README. Retain the live artifact too when making a hosted-integration claim. No branch push, release tag, repository secret or workflow dispatch was performed by this update.
+```bash
+# Set LLM_API_KEY and LLM_MODEL privately in your shell before running this command.
+# Elasticsearch and the embedding service must already be running.
+./mvnw -B -ntp -Dtest=GeminiLlmClientLiveTest,AskLiveTest,SummarizeLiveTest test
+```
+
+The original workflow has no tag-only or manual-dispatch trigger. For release evidence, use a successful main-branch run whose commit exactly matches the release tag. Download `jacoco-report`, `verification-reports` and the run logs into a dated `reports/ci/` folder; record the actual run URL and commit and link them from the README. Keep manual PostgreSQL and hosted-provider evidence separately labeled. No remote CI run is claimed for a local workflow edit.
+
+Normal CI does not execute the PostgreSQL-only or hosted-provider tests. This keeps the original CI structure, but those external integration runs remain manual evidence rather than automated CI coverage.
 
 ## Checked-in evidence and remaining limits
 
