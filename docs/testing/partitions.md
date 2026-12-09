@@ -2,7 +2,7 @@
 
 AI-generated documentation by OpenAI Codex, checked against test source. Scope: the current supported Java service. Compare/eval mappings are commented out and their retained stubs are outside the supported API. The Python embedding server is exercised through real HTTP integration tests, not included in Java coverage. Tests named below are executable evidence, except the explicitly listed disabled regressions at the end.
 
-Run `python3 scripts/check-test-matrix.py` to catch stale class/method references. CI runs this check and the Java suite on H2. The same suite is also verified manually on PostgreSQL. See [integration and CI setup](integrations.md) for real dependencies, doubles, grouping, evidence and limitations.
+CI runs the Java suite on H2. The same suite is also verified manually on PostgreSQL. See [integration and CI setup](integrations.md) for real dependencies, doubles, grouping, evidence and limitations.
 
 ## Partition conventions
 

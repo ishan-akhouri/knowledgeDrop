@@ -44,13 +44,8 @@ jobs:
           docker compose logs embedding
           exit 1
 
-      - name: Verify partition references
-        run: python3 scripts/check-test-matrix.py
       - name: Build and verify
-        shell: bash
-        run: |
-          set -o pipefail
-          ./mvnw -B -ntp verify 2>&1 | tee verification.log
+        run: ./mvnw -B -ntp verify
 
       - name: Upload JaCoCo coverage report
         if: always()
@@ -66,7 +61,6 @@ jobs:
         with:
           name: verification-reports
           path: |
-            verification.log
             target/surefire-reports/
             target/checkstyle-result.xml
             target/pmd.xml

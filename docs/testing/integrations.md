@@ -34,7 +34,6 @@ From the repository root:
 docker compose up -d --wait elasticsearch embedding
 # Disposable PostgreSQL for the second run; does not use the application's DB volume.
 docker compose -f docker-compose.test.yml up -d --wait postgres-test
-python3 scripts/check-test-matrix.py
 
 # H2 (default): ensure TEST_DB_* overrides are not set in this shell.
 set -o pipefail
@@ -57,9 +56,8 @@ Without a live Gemini key, the historical placeholders, three known ingestion re
 [CI workflow](../../.github/workflows/ci.yml) retains the original single build job on pull requests and main pushes:
 
 1. Provision Elasticsearch and the real embedding service, as before.
-2. Validate the partition matrix's named test references against source.
-3. Run the original `./mvnw -B -ntp verify` command with H2. This includes unit, API, class, internal integration, filesystem, embedding, Elasticsearch and loopback-HTTP tests, plus Checkstyle, PMD and both 80% branch gates.
-4. Upload the original `jacoco-report` artifact and a separate `verification-reports` artifact containing the Maven verification log and Surefire, Checkstyle and PMD reports, including on failure. Logging preserves Maven's exit status, so test or quality-gate failures still fail CI. Missing reports on a failed setup must not be interpreted as passing tests. Full build logs remain available in GitHub Actions.
+2. Run the original `./mvnw -B -ntp verify` command with H2. This includes unit, API, class, internal integration, filesystem, embedding, Elasticsearch and loopback-HTTP tests, plus Checkstyle, PMD and both 80% branch gates.
+3. Upload the original `jacoco-report` artifact and a separate `verification-reports` artifact containing Surefire, Checkstyle and PMD reports, including on failure. Missing reports on a failed setup must not be interpreted as passing tests. Full build logs remain available in GitHub Actions.
 
 PostgreSQL verification uses the manual commands above; there is no database matrix or PostgreSQL CI service. Hosted Gemini testing is also manual, using a configured local key/model:
 
@@ -75,8 +73,6 @@ Normal CI does not execute the PostgreSQL-only or hosted-provider tests. This ke
 
 ## Checked-in evidence and remaining limits
 
-- [Local H2 verification excerpt](../../reports/verification/local-h2/verification.txt).
-- [Local PostgreSQL verification excerpt](../../reports/verification/local-postgres/verification.txt).
-- Each excerpt records per-class counts, skips, build outcome and source revision/dirty-tree context. These are **local verification reports**, not remote CI or tagged-release evidence. Inspect BUILD SUCCESS and failures/errors, not just test counts. Coverage is retained once in the [JaCoCo XML](../../reports/coverage/jacoco.xml) and README screenshot; duplicate JSON/CSV reports are deliberately omitted. Full reports regenerate under `target/` with Maven, and the commands above save complete local logs in `/tmp/`.
+- Coverage evidence is retained in the [JaCoCo XML](../../reports/coverage/jacoco.xml) and README screenshot. Maven generates test and quality reports under `target/`; local validation logs are not checked in.
 - The [manual portal E2E checklist](../../README.md#clientservice-end-to-end-checklist) remains unexecuted. Process restart persistence and multiple physical client machines belong to that checklist; the JDBC test does not claim to cover them.
 - Three disabled known-bug regressions and the health stub remain documented. Tests expose these limitations rather than claiming they are fixed.

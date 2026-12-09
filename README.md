@@ -524,13 +524,13 @@ Adding an endpoint: fill in the service method (the controller, DTOs, auth, and 
 
 ## Test partitions, integrations and CI evidence
 
-The [equivalence partition and boundary matrix](docs/testing/partitions.md) maps supported endpoints and major units to exact executable test methods, including invalid inputs, boundaries, state transitions and known gaps. Run `python3 scripts/check-test-matrix.py` to validate those references; CI runs that check too.
+The [equivalence partition and boundary matrix](docs/testing/partitions.md) maps supported endpoints and major units to exact executable test methods, including invalid inputs, boundaries, state transitions and known gaps.
 
 The [class/integration and CI guide](docs/testing/integrations.md) identifies real collaborators versus doubles, explains reuse of the same suite on H2 and PostgreSQL, and gives reproduction commands. CI retains the original single-job Maven/JaCoCo workflow: H2 with real Elasticsearch and embedding services, plus filesystem and loopback HTTP integration tests. It uploads the existing `jacoco-report` artifact and a separate `verification-reports` artifact containing Surefire, Checkstyle and PMD reports. PostgreSQL verification is a documented manual run, not a second CI job.
 
-Local results are saved separately for [H2](reports/verification/local-h2/verification.txt) and [PostgreSQL](reports/verification/local-postgres/verification.txt), including test counts, skips and build outcomes. These are not GitHub Actions reports. A remote run of the changed workflow and a tagged-release report still require committing/pushing this work. Hosted Gemini checks are manual: set `LLM_API_KEY` and `LLM_MODEL` in the local environment and follow the integration guide. No hosted-provider run is claimed without that evidence.
+A remote run of the changed workflow and a tagged-release report still require committing/pushing this work. Hosted Gemini checks are manual: set `LLM_API_KEY` and `LLM_MODEL` in the local environment and follow the integration guide. No hosted-provider run is claimed without that evidence.
 
-AI disclosure for this update: OpenAI Codex responded to “can you do number 2 and 5?” by authoring the test matrix, integration guide, marked tests, test database configuration, CI workflow and a partition-reference check. Added cases cover API name/size/limit boundaries, document lifecycle and tenant isolation, summarize validation, real file storage, embedding batches, cleanup cutoff equality, real HTTP retry behavior, and PostgreSQL committed reads. Exact token usage is unavailable.
+AI disclosure for this update: OpenAI Codex responded to “can you do number 2 and 5?” by authoring the test matrix, integration guide, marked tests, test database configuration, CI workflow. Added cases cover API name/size/limit boundaries, document lifecycle and tenant isolation, summarize validation, real file storage, embedding batches, cleanup cutoff equality, real HTTP retry behavior, and PostgreSQL committed reads. Exact token usage is unavailable.
 
 ## Development Tools
 
@@ -575,7 +575,7 @@ The test profile defaults to H2; manual PostgreSQL runs reuse the same suite usi
 
 ![JaCoCo report showing 100% API-package and 91% overall branch coverage, above both enforced 80% minimums](reports/coverage/branch-coverage-2026-12-08.png)
 
-Supporting evidence: [JaCoCo XML](reports/coverage/jacoco.xml), [H2 verification](reports/verification/local-h2/verification.txt), and [PostgreSQL verification](reports/verification/local-postgres/verification.txt). The screenshot and XML record coverage; the two concise Maven excerpts record each database run.
+Supporting coverage evidence: [JaCoCo XML](reports/coverage/jacoco.xml) and the screenshot above. Maven generates test and quality reports under `target/` when verification runs.
 
 The coverage follow-up used OpenAI Codex to configure the gate and add marked regression cases to the existing `AskServiceRetrievalTest` and `RetrievalServiceReadinessTest` fixtures and create `ControllerBranchTest`. The request was: “enforce the 80% branch coverage, run it and make sure it all works, then take a screen shot of the branch coverage and put it in the readme too”. These tests cover missing/blank inputs and model output, inclusive result limits, malformed citation markers, document eligibility changes during retrieval, and invalid candidate-pool boundaries. The follow-up request asked to raise API-package coverage above 80% and refresh this evidence. `ControllerBranchTest` adds HTTP-level checks for download media-type fallback, missing/blank document names, and healthy/unhealthy status mapping, using real controllers with mocked services. Exact token usage for this session is unavailable and is not estimated here.
 
