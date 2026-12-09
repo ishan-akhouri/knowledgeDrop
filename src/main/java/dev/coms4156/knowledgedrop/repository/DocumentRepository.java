@@ -40,6 +40,9 @@ public interface DocumentRepository extends JpaRepository<DocumentRecord, UUID> 
   /** Returns true if the client owns at least one document with this status. */
   boolean existsByOwnerIdAndStatus(UUID ownerId, DocumentStatus status);
 
+  /** Returns true if the client owns at least one non-deleted document with this status. */
+  boolean existsByOwnerIdAndStatusAndDeletedAtIsNull(UUID ownerId, DocumentStatus status);
+
   /** Lists one client's documents, one page at a time. */
   Page<DocumentRecord> findByOwnerId(UUID ownerId, Pageable pageable);
 
