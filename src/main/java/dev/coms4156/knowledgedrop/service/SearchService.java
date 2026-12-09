@@ -29,7 +29,9 @@ public class SearchService {
    * @return the top K chunks per mode and an overlap summary
    */
   public CompareResponse compare(ClientRecord client, CompareRequest request) {
-    // TODO: compare: if the client has no ready documents, return an error with a reason.
+    // TODO: compare: no ready documents or no matches is HTTP 200 with empty vector, keyword,
+    //   hybrid, and overlap arrays, consistent with similarity (README Design decisions).
+    //   Keep modes without matches empty; dependency failures must remain errors.
     // TODO: compare: scope every search to the client's documents.
     // TODO: compare: run vector search (Elasticsearch kNN), keyword search (Elasticsearch BM25),
     //   and hybrid (both lists merged with RRF); record rank and score per chunk per mode.
