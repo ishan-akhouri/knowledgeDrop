@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,6 +33,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class SummarizationService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(SummarizationService.class);
 
   /** System prompt template; {@code %s} is filled with the length instructions. */
   static final String SYSTEM_PROMPT =
@@ -217,8 +221,9 @@ public class SummarizationService {
     try {
       chunks = keywordIndex.chunksInOrder(documentId);
     } catch (UncheckedIOException e) {
-      throw ApiException.internalServerError(
-          "Could not read chunks for document " + documentId + ": " + e.getMessage());
+      // The cause can name the index host, so it is logged rather than returned to the caller.
+      LOG.error("Could not read chunks for document {}", documentId, e);
+      throw ApiException.internalServerError("Could not read chunks for document " + documentId);
     }
     // A ready document always has chunks, so none means the index is out of sync.
     if (chunks == null || chunks.isEmpty()) {

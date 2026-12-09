@@ -54,7 +54,8 @@ Protected endpoints require the token returned by registration. Register first, 
 
 - **Ingestion is deferred.** The asynchronous ingestion method currently throws a not-implemented error, which is logged after a new-name upload. The file remains readable, but its record stays `processing`; it does not become `ready` or searchable.
 - **Document deletion and same-name replacement are incomplete and excluded from the demonstrated MVP.** Both call the unimplemented `deleteChunks` method and return HTTP 501 after database changes have committed. Deletion leaves the document soft-deleted; replacement overwrites the stored file and creates a new record but does not start its ingestion. Do not treat the error as evidence that no changes occurred.
-- **Comparison, evaluation, summarization, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Question answering (`ask`) is built, but answers only come from `ready` documents, so it depends on ingestion. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
+- **Question answering, similarity, comparison, evaluation, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
+- **Summarizing long documents can be slow.** `POST /knowledgeDrop/summarize` is built. A document whose text exceeds one LLM context (about 100,000 characters) is summarized with several LLM calls (map, then reduce) that run one after another to stay within free-tier rate limits, so the request can take long enough to hit a client or proxy timeout. Raise the client timeout when summarizing long documents.
 
 ### Deployed instance
 
@@ -437,7 +438,7 @@ curl -s -G localhost:8080/knowledgeDrop/document/read -H "Authorization: Bearer 
 
 ### Implementation status
 
-Endpoint logic that is not built yet is marked with a `TODO:` comment that names the endpoint (for example `TODO: create: ...`) and returns `501 Not Implemented`. The AI-dependent items are marked **DEFERRED**: the providers are chosen (see Tech Stack), and the embedding service and the Gemini client exist, but the endpoints that use them are not built yet. Find every open item with `grep -rn "TODO:" src/main`. Matching disabled tests live in `EndpointTodoTests`; move each into a real test class as you build the endpoint.
+Endpoint logic that is not built yet is marked with a `TODO:` comment that names the endpoint (for example `TODO: create: ...`) and returns `501 Not Implemented`. The AI-dependent items are marked **DEFERRED**: the providers are chosen (see Tech Stack), and the embedding service and the Gemini client exist, but most endpoints that use them are not built yet (`summarize` is). Find every open item with `grep -rn "TODO:" src/main`. Matching disabled tests live in `EndpointTodoTests`; move each into a real test class as you build the endpoint.
 
 | Endpoint | Status | Implement in |
 |---|---|---|
@@ -453,7 +454,7 @@ Endpoint logic that is not built yet is marked with a `TODO:` comment that names
 | `POST similarity` | **Built** (selectable retrieval mode, best chunk per ready document) | `AskService.similarity`, `RetrievalService.similarity` |
 | `POST compare` | **DEFERRED** (embeddings) | `SearchService.compare` |
 | `POST eval` | **DEFERRED** (embeddings) | `SearchService.eval` |
-| `POST summarize` | **DEFERRED** (LLM) | `SummarizationService.summarize` |
+| `POST summarize` | **Built** (map-reduce over chunks; LLM calls run sequentially) | `SummarizationService.summarize` |
 | Keyword index and RRF | **Built as components**, with tests; end-to-end ingestion/retrieval wiring is deferred | `ElasticsearchKeywordIndex`, `RrfMerger` |
 | Chunk embeddings and vector/hybrid retrieval | **DEFERRED** | `IngestionService`, `retrieval/` package |
 
@@ -538,11 +539,13 @@ with HTTP 503. Provider errors, timeouts and rate limits return HTTP 502 (one re
 The free tier may use prompts to improve Google products, so do not send sensitive documents
 through `ask` or `summarize`.
 
-One test calls the real API and runs only when the key is in your shell environment:
+Two tests call the real API and run only when the key is in your shell environment (a key that is only in `.env` does not enable them, so `./mvnw verify` stays offline):
 
 ```bash
 set -a; . ./.env; set +a
 ./mvnw -Dtest=GeminiLlmClientLiveTest test
+docker compose up -d   # SummarizeLiveTest also needs Elasticsearch and the embedding service
+./mvnw -Dtest=SummarizeLiveTest test
 ```
 
 `AskLiveTest` checks that the model follows the ask prompt: it answers only from the given
