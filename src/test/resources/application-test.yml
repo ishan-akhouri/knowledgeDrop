@@ -1,10 +1,11 @@
-# Used by tests via @ActiveProfiles("test"): in-memory H2 instead of PostgreSQL, fresh schema per run.
+# AI-edited by OpenAI Codex: reuse the suite with H2 or an isolated PostgreSQL test DB.
+# Never point TEST_DB_URL at application data: create-drop destroys the selected schema.
 spring:
   datasource:
-    url: jdbc:h2:mem:knowledgedrop-test;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password: ""
+    url: ${TEST_DB_URL:jdbc:h2:mem:knowledgedrop-test;DB_CLOSE_DELAY=-1}
+    driver-class-name: ${TEST_DB_DRIVER:org.h2.Driver}
+    username: ${TEST_DB_USER:sa}
+    password: ${TEST_DB_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: create-drop

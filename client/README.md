@@ -41,20 +41,15 @@ creates everyone else on the **Analyst accounts** page.
 
 ## Known limitations
 
-- **Ask returns 501 today.** `POST /knowledgeDrop/ask` is still a stub in the service (`AskService`).
-  The portal calls the real endpoint and shows "The Ask feature isn't available on this knowledgeDrop server
-  yet". The attempt is still saved to history. Once the service implements `/ask`, answers and citations
-  appear with no portal changes.
-- **Document delete may return 501.** The service soft-deletes the document and commits, then returns
-  501 while search-index cleanup is unimplemented. The portal treats that as "deleted (cleanup pending)".
+- **Ask and summaries are implemented.** Uploads must finish ingestion and reach `ready`; the service needs a working `LLM_API_KEY`. Ask returns 409 when there are no ready documents, 503 without an LLM key, and can return 502 for provider failures.
+- **Document deletion and replacement are implemented.** Deletion returns 200 and queues index cleanup; same-name uploads return 202 with a new document ID. The portal still has compatibility messages for old servers returning 501; those are not expected successful outcomes against the current service.
+- **The health indicator is not a dependency probe.** The service currently reports `up` without checking Elasticsearch. Verify uploads/retrieval separately.
 - **The knowledgeDrop token is hidden in the UI, but it is not a secret from analysts.** The browser needs
   it to call the service, so any signed-in analyst could find it in devtools. Only admins can read the
   `settings` table or see the token in the UI. Keeping it fully server-side would need a proxy that injects
   the header. That is out of scope for this demo.
-- **Summaries return 501 today.** The Library's **Summary** panel calls `POST /knowledgeDrop/summarize`,
-  which is a stub on `main`. The panel shows "Summaries aren't available on this knowledgeDrop server yet"
-  until the service implements it and an `LLM_API_KEY` is configured. Generated summaries are cached in
-  `insurance_portal.document_summaries`, so each one is created only once per length.
+- **Summaries are cached** by document ID and length in `insurance_portal.document_summaries`. Opening a cached summary does not exercise the service; use **Regenerate** to force a new request. Long summaries may hit nginx's 300-second response timeout.
+- **Server-mode uploads are limited to 512 MB by nginx**, below the service's 10 GB limit.
 - Owner tracking covers uploads made **through the portal**. Documents added another way show "Unknown".
 
 ## Demo documents
@@ -84,9 +79,11 @@ Prerequisites: Docker, Node 20+, and the knowledgeDrop service running (see the 
 
 2. Configure the portal (from `client/`):
 
-   ```powershell
-   Copy-Item .env.example .env
+   ```bash
+   cp .env.example .env
    ```
+
+   In PowerShell, use `Copy-Item .env.example .env`.
 
    Edit `.env` and change the passwords and `PORTAL_JWT_SECRET`, which must be at least 32 characters.
 
@@ -127,12 +124,17 @@ Open <http://localhost:5173>. Vite proxies `/knowledgeDrop` to `:8080` and `/db`
 Re-running `docker compose up` re-applies `db/init.sql`. The script is idempotent, keeps all data, and
 never resets an existing admin's password.
 
-## Moving to a shared server later
+## Connecting to a remote service
 
-Run the root stack and the service as usual, then run `docker compose up -d --build` in `client/` on the
-same machine. Set `KD_API_URL` if the service is not on `host.docker.internal:8080`. The service deployed
-on port 80, for example, would use `http://host.docker.internal:80`. Then open `CLIENT_PORT` in the
-host firewall.
+Set `KD_API_URL` in `client/.env` to the service origin, **without** `/knowledgeDrop`, for example `http://130.211.46.32:80`. Recreate the web container with `docker compose up -d --build web`. For Vite development, set `KD_API_URL_DEV` to that origin and restart `npm run dev`. Requests still use `/knowledgeDrop/...` through the portal proxy.
+
+The portal also needs its own PostgREST/schema setup. `PG_HOST`, `PG_PORT`, `PG_DB`, and the database credentials configure that connection independently of the service API URL. The supplied Compose setup shares the local PostgreSQL instance with the service. From a second machine, open `http://<portal-host>:3000` with network access to the portal; do not use that machine's `localhost`.
+
+## Multiple sessions and repeatable E2E testing
+
+One configured service client ID/token represents the company and scopes its shared documents. Analysts are distinguished by their portal analyst IDs and JWTs, which scope history and saved answers. Two browser sessions share the company library; they are not separate service tenants. Separate company tenants require separately registered service clients and separately configured portal instances.
+
+Follow the root README's [client/service E2E checklist](../README.md#clientservice-end-to-end-checklist) for exact fixtures, inputs, expected outcomes, two-session checks, persistence, error paths and cleanup. The checklist is a procedure, not a claim that the tests have been run. `npm test` runs mocked unit/component tests and does not replace it.
 
 ## Scripts
 
