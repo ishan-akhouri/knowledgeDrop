@@ -31,13 +31,15 @@
 
      <!--
       Quality gates, enforced. The build fails on any Checkstyle or PMD violation, and when
-      line coverage drops below jacoco.line.coverage.min (0.00 - 1.00).
+      line or branch coverage drops below its configured minimum (0.00 - 1.00).
       Coverage is a ratchet: raise the minimum as features and tests land, never lower it.
       Target: 0.85 by project completion.
     -->
     <quality.failOnViolation>true</quality.failOnViolation>
     <quality.checkstyle.severity>warning</quality.checkstyle.severity>
     <jacoco.line.coverage.min>0.50</jacoco.line.coverage.min>
+    <jacoco.branch.coverage.min>0.80</jacoco.branch.coverage.min>
+    <jacoco.api.branch.coverage.min>0.80</jacoco.api.branch.coverage.min>
   </properties>
 
   <dependencies>
@@ -141,6 +143,24 @@
                       <counter>LINE</counter>
                       <value>COVEREDRATIO</value>
                       <minimum>${jacoco.line.coverage.min}</minimum>
+                    </limit>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${jacoco.branch.coverage.min}</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+                <rule>
+                  <element>PACKAGE</element>
+                  <includes>
+                    <include>dev.coms4156.knowledgedrop.api</include>
+                  </includes>
+                  <limits>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${jacoco.api.branch.coverage.min}</minimum>
                     </limit>
                   </limits>
                 </rule>

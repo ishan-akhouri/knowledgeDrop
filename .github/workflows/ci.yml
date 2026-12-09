@@ -1,16 +1,44 @@
+# AI-edited by OpenAI Codex: database matrix and reproducible verification artifacts.
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ['*']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: 'Run hosted Gemini integration tests (requires LLM_API_KEY secret)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Verify (${{ matrix.database }})
     runs-on: ubuntu-latest
-
-    # Same image as docker-compose.yml; the Elasticsearch integration tests need it.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [h2, postgres]
     services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: knowledgedrop_test
+          POSTGRES_USER: kd_test
+          POSTGRES_PASSWORD: kd_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U kd_test -d knowledgedrop_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
       elasticsearch:
         image: docker.elastic.co/elasticsearch/elasticsearch:9.1.0
         env:
@@ -26,14 +54,18 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
-
-      # compile + unit/integration tests + JaCoCo + Checkstyle + PMD
+      - name: Select PostgreSQL for the same test suite
+        if: matrix.database == 'postgres'
+        run: |
+          echo 'TEST_DB_URL=jdbc:postgresql://localhost:5433/knowledgedrop_test' >> "$GITHUB_ENV"
+          echo 'TEST_DB_DRIVER=org.postgresql.Driver' >> "$GITHUB_ENV"
+          echo 'TEST_DB_USER=kd_test' >> "$GITHUB_ENV"
+          echo 'TEST_DB_PASSWORD=kd_test' >> "$GITHUB_ENV"
       - name: Start embedding service
         run: |
           docker compose up -d --build embedding
@@ -43,13 +75,43 @@ jobs:
           done
           docker compose logs embedding
           exit 1
+      - name: Verify partition references
+        run: python3 scripts/check-test-matrix.py
       - name: Build and verify
-        run: ./mvnw -B -ntp verify
-
-      - name: Upload JaCoCo coverage report
+        run: |
+          set -o pipefail
+          ./mvnw -B -ntp clean verify 2>&1 | tee verification.log
+      - name: Summarize evidence
+        if: always()
+        run: python3 scripts/test-evidence.py --label "${{ matrix.database }}" --log verification.log --output evidence
+      - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jacoco-report
-          path: target/site/jacoco
-          if-no-files-found: ignore
+          name: verification-${{ matrix.database }}-${{ github.sha }}
+          path: |
+            evidence/
+            verification.log
+            target/surefire-reports/
+            target/site/jacoco/
+            target/checkstyle-result.xml
+            target/pmd.xml
+          if-no-files-found: warn
+      - name: Hosted Gemini integration tests
+        if: github.event_name == 'workflow_dispatch' && inputs.run_live && matrix.database == 'h2'
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+        run: |
+          test -n "$LLM_MODEL" || { echo 'Configure the LLM_MODEL repository variable first.'; exit 1; }
+          test -n "$LLM_API_KEY" || { echo 'Configure the LLM_API_KEY repository secret first.'; exit 1; }
+          set -o pipefail
+          ./mvnw -B -ntp -Dtest=GeminiLlmClientLiveTest,AskLiveTest,SummarizeLiveTest test 2>&1 | tee live-verification.log
+      - name: Upload hosted integration evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_live && matrix.database == 'h2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-gemini-${{ github.sha }}
+          path: |
+            live-verification.log
+            target/surefire-reports/*LiveTest*

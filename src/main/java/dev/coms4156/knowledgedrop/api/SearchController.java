@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Searching, evaluation, and summarization endpoints. All are TODO. */
+/** Summarization endpoint; comparison and evaluation mappings are disabled. */
 @RestController
 @RequestMapping("/knowledgeDrop")
 public class SearchController {
@@ -38,7 +38,8 @@ public class SearchController {
   }
 
   /** Runs a query through vector, keyword, and hybrid retrieval. TODO(compare). */
-  @PostMapping("/compare")
+  // AI-edited by OpenAI Codex: keep the stub but do not expose an unfinished endpoint.
+  // @PostMapping("/compare")
   public CompareResponse compare(
       @RequestAttribute(AuthInterceptor.CLIENT_ATTRIBUTE) ClientRecord client,
       @Valid @RequestBody CompareRequest request) {
@@ -46,14 +47,14 @@ public class SearchController {
   }
 
   /** Computes recall@K and MRR per retrieval mode for a labeled question set. TODO(eval). */
-  @PostMapping("/eval")
+  // @PostMapping("/eval")
   public EvalResponse eval(
       @RequestAttribute(AuthInterceptor.CLIENT_ATTRIBUTE) ClientRecord client,
       @Valid @RequestBody EvalRequest request) {
     return searchService.eval(client, request);
   }
 
-  /** Summarizes a document. TODO(summarize). */
+  /** Summarizes a ready document owned by the caller. */
   @PostMapping("/summarize")
   public SummarizeResponse summarize(
       @RequestAttribute(AuthInterceptor.CLIENT_ATTRIBUTE) ClientRecord client,

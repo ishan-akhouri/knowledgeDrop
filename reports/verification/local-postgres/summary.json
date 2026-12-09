@@ -1,0 +1,536 @@
+{
+  "label": "postgres",
+  "recorded_at_utc": "2026-12-09T04:22:41.237073+00:00",
+  "origin": "local (not a GitHub Actions report)",
+  "run_url": null,
+  "commit": "2061055267f5ff1caac6a0e88a39fd086e9ee51d",
+  "working_tree_dirty": true,
+  "command": "./mvnw -B -ntp clean verify",
+  "build_success": true,
+  "totals": {
+    "tests": 666,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 41
+  },
+  "coverage": {
+    "INSTRUCTION": {
+      "covered": 5669,
+      "missed": 368,
+      "percent": 93.9
+    },
+    "BRANCH": {
+      "covered": 456,
+      "missed": 42,
+      "percent": 91.57
+    },
+    "LINE": {
+      "covered": 1257,
+      "missed": 74,
+      "percent": 94.44
+    },
+    "COMPLEXITY": {
+      "covered": 560,
+      "missed": 52,
+      "percent": 91.5
+    },
+    "METHOD": {
+      "covered": 344,
+      "missed": 18,
+      "percent": 95.03
+    },
+    "CLASS": {
+      "covered": 70,
+      "missed": 9,
+      "percent": 88.61
+    }
+  },
+  "suites": [
+    {
+      "class": "dev.coms4156.knowledgedrop.EndpointTodoTests",
+      "tests": 29,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 29,
+      "skipped_methods": [
+        "compare_clientHasNoReadyDocuments_returnsEmptyResultsWith200",
+        "create_sameNameForDifferentClient_createsSeparateDocument",
+        "list_clientWithNoDocuments_returnsEmptyList",
+        "compare_scopesResultsToCallingClient",
+        "create_missingOrBlankFilename_returns400",
+        "summarize_longDocument_usesMapReduceOverChunkGroups",
+        "clientDrop_tokenAndClientIdMismatch_returnsError",
+        "create_sameNameAsExistingDocument_replacesChunksAndKeepsDocumentId",
+        "create_emptyContent_returns400",
+        "ingestion_stepFailure_setsStatusFailedWithReason",
+        "ingestion_success_setsStatusReadyAndIndexesChunks",
+        "eval_labelsReferenceDocumentsNotOwned_returnsError",
+        "health_elasticsearchDown_returns503",
+        "create_sameNameAsSoftDeletedDocument_createsNewDocument",
+        "delete_documentNotOwnedByClient_returnsError",
+        "eval_computesRecallAndMeanReciprocalRankPerMode",
+        "read_existingDocument_returnsContentAndMetadata",
+        "compare_onlySomeModesMatch_keepsOtherModesEmpty",
+        "list_appliesStatusFilterAndPagination",
+        "create_unsupportedType_returns400",
+        "create_usesOriginalFilenameAsDocumentName",
+        "read_unknownDocument_returns404",
+        "compare_noMatches_returnsEmptyResultsWith200",
+        "summarize_documentStillProcessing_returnsError",
+        "compare_returnsVectorKeywordHybridResultsAndOverlap",
+        "create_validRequest_returnsDocumentIdAndProcessingStatus",
+        "delete_removesFileChunksAndRecord",
+        "clientDrop_removesAllClientDataAndInvalidatesToken",
+        "health_elasticsearchUp_returns200"
+      ]
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.KnowledgeDropApplicationTests",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.ApiAuthIntegrationTest",
+      "tests": 26,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.ApiBoundaryPartitionsTest",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.AskControllerTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.ClientDeletionIntegrationTest",
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.ControllerBranchTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.DocumentLifecycleApiTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.DocumentListIntegrationTest",
+      "tests": 36,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.SimilarityControllerTest",
+      "tests": 29,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.SummarizeControllerTest",
+      "tests": 23,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.api.SummarizeLiveTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 3,
+      "skipped_methods": [
+        "smallDocument_shortAndDetailedSummariesCoverTheFacts",
+        "longDocument_mapReduceCoversTheBeginningAndTheEnd",
+        "documentOfAnotherClient_isNotFound"
+      ]
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.config.KnowledgeDropPropertiesTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.model.DocumentRecordTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.repository.PostgresPersistenceIntegrationTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.ElasticsearchDeletesTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.ElasticsearchKeywordIndexIntegrationTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.ElasticsearchKeywordIndexTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.ElasticsearchVectorStoreIntegrationTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.ElasticsearchVectorStoreTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.EmbeddingRetrievalEndToEndTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.GeminiHttpIntegrationTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.GeminiLlmClientLiveTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 1,
+      "skipped_methods": [
+        "complete_answersSimpleQuestion"
+      ]
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.GeminiLlmClientTest",
+      "tests": 18,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.MetricsCalculatorTest",
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceEligibilityTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceHybridTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceIntegrationTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceKeywordTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceReadinessTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceSimilarityTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RetrievalServiceVectorTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.RrfMergerTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.SentenceTransformersEmbeddingClientIntegrationTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.retrieval.SentenceTransformersEmbeddingClientTest",
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.security.TokenUtilsTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.AskLiveTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 5,
+      "skipped_methods": [
+        "combinesFactsFromSeveralExcerptsAndCitesEach",
+        "doesNotAnswerFromOutsideKnowledge",
+        "repliesWithExactNotFoundSentenceWhenExcerptsLackTheAnswer",
+        "endToEnd_uploadedDocumentAnswersQuestionWithCitation",
+        "answersFromTheExcerptAndCitesOnlyIt"
+      ]
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.AskServiceBoundaryTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.AskServiceRetrievalTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.AskServiceSimilarityTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.ChunkCleanupJobIntegrationTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.ChunkCleanupJobTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.ClientServiceTest",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.DocumentServiceCreateEdgeCasesTest",
+      "tests": 50,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.DocumentServiceDeleteTest",
+      "tests": 25,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.DocumentServiceListTest",
+      "tests": 39,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.DocumentServicePageableTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.DocumentServiceReadEdgeCasesTest",
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.DocumentServiceTest",
+      "tests": 41,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.IngestionDeleteRaceIntegrationTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.IngestionServiceBugTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 3,
+      "skipped_methods": [
+        "mismatchedVectorCountFailsIngestion",
+        "corruptPdfIsReportedAsExtractionFailure",
+        "chunkBoundaryDoesNotSplitSurrogatePair"
+      ]
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.IngestionServiceTest",
+      "tests": 32,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.SummarizationServiceGroupingTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.service.SummarizationServiceTest",
+      "tests": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    },
+    {
+      "class": "dev.coms4156.knowledgedrop.storage.FileStorageTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "skipped_methods": []
+    }
+  ]
+}
