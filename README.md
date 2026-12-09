@@ -34,7 +34,7 @@ One additional task covers selecting embedding/LLM providers (KD-8), bringing th
 
 ## First Iteration MVP
 
-This iteration focuses on authenticated file storage and document metadata management. Retrieval and AI features are deferred; the architecture and broader API reference describe the intended service, while this section and the implementation-status table identify what is available now.
+The service stores documents, ingests them into Elasticsearch (text extraction, chunking, embeddings, BM25), and answers questions, finds similar documents, and summarizes documents over that index. Comparison and evaluation of retrieval modes are still to do, and the health check is a stub. This section and the implementation-status table identify what is available now; the API reference also describes the endpoints that are not built yet.
 
 ### Implemented scope
 
@@ -44,17 +44,21 @@ All paths below are relative to `/knowledgeDrop`.
 |---|---|
 | `POST /client/register` | Registers a client and returns its ID and bearer token. |
 | `DELETE /client/delete` | Soft-deletes the authenticated client and its document records; subsequent requests with that token return HTTP 401. Files and Elasticsearch data are retained. |
-| `POST /document/create` | For a new filename, stores the original file and its metadata and returns HTTP 202 with status `processing`. Text extraction and indexing are not implemented. |
+| `POST /document/create` | Stores the original file and its metadata, returns HTTP 202 with status `processing`, and ingests the document in the background until it is `ready` (or `failed`). Uploading an existing name replaces that document. |
 | `GET /document/read` | Returns the caller's stored original file by name, checking its content hash before streaming. Does not require ingestion to finish. |
 | `GET /document/list` | Lists the caller's non-deleted document metadata, with status filtering and pagination. |
+| `DELETE /document/delete` | Soft-deletes the document by name and removes its chunks from Elasticsearch. Returns HTTP 200. |
+| `POST /ask` | Answers a question from the caller's `ready` documents with hybrid retrieval and an LLM, with citations. |
+| `POST /similarity` | Returns the caller's documents most similar to a text, by vector, keyword, or hybrid retrieval. |
+| `POST /summarize` | Summarizes one `ready` document (`short` or `detailed`). |
 
-Protected endpoints require the token returned by registration. Register first, upload a file with a new name, then read or list it. Delete the client only after completing other calls with its token.
+Protected endpoints require the token returned by registration. Register first, upload a file, wait until `document/list` shows it `ready`, then ask, search, or summarize. Delete the client only after completing other calls with its token. `ask` and `summarize` need `LLM_API_KEY` (see **LLM client**).
 
 ### Deferred features and known limitations
 
-- **Ingestion is deferred.** The asynchronous ingestion method currently throws a not-implemented error, which is logged after a new-name upload. The file remains readable, but its record stays `processing`; it does not become `ready` or searchable.
-- **Document deletion and same-name replacement are incomplete and excluded from the demonstrated MVP.** Both call the unimplemented `deleteChunks` method and return HTTP 501 after database changes have committed. Deletion leaves the document soft-deleted; replacement overwrites the stored file and creates a new record but does not start its ingestion. Do not treat the error as evidence that no changes occurred.
-- **Question answering, similarity, comparison, evaluation, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
+- **Comparison and evaluation are not built.** `POST /compare` and `POST /eval` return HTTP 501. `MetricsCalculator` (recall@k and MRR) is built and tested for `eval` to use.
+- **The health check is a stub.** `GET /health` always reports Elasticsearch as up without pinging it.
+- **Chunk cleanup can lag.** Deleting or replacing a document removes its chunks right away, but if Elasticsearch is down at that moment the failure is only logged. A scheduled job (see **Conventions**) purges leftover chunks later, so stale chunks may stay in the index until its next successful run. Retrieval checks each chunk's document against the database, so they are never returned.
 - **Summarizing long documents can be slow.** `POST /knowledgeDrop/summarize` is built. A document whose text exceeds one LLM context (about 100,000 characters) is summarized with several LLM calls (map, then reduce) that run one after another to stay within free-tier rate limits, so the request can take long enough to hit a client or proxy timeout. Raise the client timeout when summarizing long documents.
 
 ### Deployed instance
@@ -82,7 +86,7 @@ curl -i -X DELETE "http://130.211.46.32:80/knowledgeDrop/client/delete" -H "Auth
 curl -i "http://130.211.46.32:80/knowledgeDrop/document/list" -H "Authorization: Bearer NEW_CLIENT_TOKEN"
 ```
 
-Registration returns HTTP 201 and the upload HTTP 202. Document deletion currently returns HTTP 501 because chunk removal is not implemented, but the document is still soft-deleted (see known limitations). Client deletion returns HTTP 200, and the final list returns HTTP 401 because the client has been deleted.
+Registration returns HTTP 201, the upload HTTP 202, and document deletion HTTP 200. Client deletion returns HTTP 200, and the final list returns HTTP 401 because the client has been deleted.
 
 ### Demonstrating the implemented workflow
 
@@ -100,10 +104,10 @@ printf 'First iteration document.\n' > /tmp/knowledgedrop-demo.txt
 curl -i -X POST "$BASE/document/create" \
   -H "Authorization: Bearer $TOKEN" \
   -F 'file=@/tmp/knowledgedrop-demo.txt;type=text/plain'
-# Expected: 202, with documentId and status processing (ingestion is deferred).
+# Expected: 202, with documentId and status processing (ingestion runs in the background).
 
 curl -i "$BASE/document/list" -H "Authorization: Bearer $TOKEN"
-# Expected: 200, with the uploaded document's metadata.
+# Expected: 200, with the uploaded document's metadata; status becomes ready after ingestion.
 
 curl -i -G "$BASE/document/read" -H "Authorization: Bearer $TOKEN" \
   --data-urlencode 'documentName=knowledgedrop-demo.txt'
@@ -221,6 +225,7 @@ erDiagram
         timestamptz uploaded_at "Required; upload time"
         timestamptz deleted_at "Optional; null means not deleted"
         varchar active_key UK "Derived; ownerId/name while not deleted, null once deleted; up to 320 characters"
+        timestamptz chunks_purged_at "Optional; when the cleanup job removed this document's chunks"
     }
 ```
 
@@ -230,6 +235,7 @@ erDiagram
 - **Soft deletion:** `deleted_at IS NULL` identifies non-deleted records. Queries must apply this filter explicitly; ingestion `status` is independent. `DocumentRecord.setDeletedAt` keeps `active_key` in sync.
 - **Content metadata:** `file_bytes` and `content_hash` are computed by `DocumentService` at upload and validated by the `DocumentRecord` constructor (size must not be negative; hash must be 40 lowercase hex characters). `document/read` recomputes the stored file's SHA-1 and fails with HTTP 500 if it does not match `content_hash`.
 - **Status lifecycle:** a new record starts as `PROCESSING`. `markReady` and `markProcessing` clear `failure_reason`; `markFailed` stores the reason, truncated to 1000 characters.
+- **`chunks_purged_at`:** set by `ChunkCleanupJob` once it has removed a deleted or failed document's chunks from Elasticsearch, so the purge is not repeated. Null for every other document.
 - **Storage:** PostgreSQL holds metadata, not file contents. Chunk text and embeddings live in Elasticsearch, keyed by document ID.
 - **Schema source:** [ClientRecord](src/main/java/dev/coms4156/knowledgedrop/model/ClientRecord.java) and [DocumentRecord](src/main/java/dev/coms4156/knowledgedrop/model/DocumentRecord.java) define the mappings. [application.yml](src/main/resources/application.yml) enables `ddl-auto: update` at startup; obsolete columns or constraints may remain in existing databases. Rows created before `active_key` existed have it null and are not covered by the name constraint; for local development, wipe the data volumes (see Client Registration).
 
@@ -245,11 +251,12 @@ erDiagram
   3. Splits the text into fixed-size character chunks (`knowledgedrop.ingestion.chunk-size`, default 800) where consecutive chunks share `chunk-overlap` characters (default 100). Chunks are cut across the whole text, so page numbers are not kept (citations report page 0).
   4. Embeds every chunk, then writes the chunks and embeddings to the Elasticsearch vector store and the chunk text to the BM25 keyword index.
   5. Marks the document `ready`. If any step fails (the file cannot be read or parsed, no text was found, embedding or indexing failed), it removes any chunks already written and marks the document `failed` with a `failure_reason`.
+- **Chunk cleanup:** `ChunkCleanupJob` runs on a schedule as a safety net for chunk removal that was lost (the server stopped mid-ingestion, a queued delete was dropped on restart, or Elasticsearch was down at delete time). Each run marks documents that have been `processing` longer than `stuck-after` as `failed`, then purges the chunks of up to `batch-size` deleted or failed documents, oldest first, and records each purge in `chunks_purged_at`. It stops at the first Elasticsearch failure and retries on the next run. Settings live under `knowledgedrop.cleanup` in `application.yml`: `cron` (default every 10 minutes; `-` disables it, as the test profile does), `stuck-after` (default `PT2H`, which must be above the longest real ingestion), and `batch-size` (default 100).
 - **Errors:** always `{"error": "Not Found", "reason": "..."}`.
 
 ## API Reference
 
-All paths are under `/knowledgeDrop`. Document management endpoints are grouped under the `/knowledgeDrop/document` prefix (for example `POST /knowledgeDrop/document/create`). This reference includes intended behavior for unfinished features; consult **First Iteration MVP** above for current availability, particularly the incomplete deletion, replacement, and ingestion paths.
+All paths are under `/knowledgeDrop`. Document management endpoints are grouped under the `/knowledgeDrop/document` prefix (for example `POST /knowledgeDrop/document/create`). This reference includes intended behavior for unfinished features (`compare`, `eval`, and the `health` check); consult **First Iteration MVP** above for current availability.
 
 ### Client Registration
 
@@ -358,7 +365,7 @@ documents must finish ingestion before they can appear in results.
 
 | Method | Endpoint | Behavior |
 |---|---|---|
-| GET | `/knowledgeDrop/health` | No token required. Pings Elasticsearch. Returns HTTP 200 if it is reachable, 503 if it is down, with the dependency status. |
+| GET | `/knowledgeDrop/health` | No token required. Intended: pings Elasticsearch and returns HTTP 200 if it is reachable, 503 if it is down, with the dependency status. Currently a stub that always reports Elasticsearch as up. |
 
 ## Example Client Programs
 
@@ -438,38 +445,41 @@ curl -s -G localhost:8080/knowledgeDrop/document/read -H "Authorization: Bearer 
 
 ### Implementation status
 
-Endpoint logic that is not built yet is marked with a `TODO:` comment that names the endpoint (for example `TODO: create: ...`) and returns `501 Not Implemented`. The AI-dependent items are marked **DEFERRED**: the providers are chosen (see Tech Stack), and the embedding service and the Gemini client exist, but most endpoints that use them are not built yet (`summarize` is). Find every open item with `grep -rn "TODO:" src/main`. Matching disabled tests live in `EndpointTodoTests`; move each into a real test class as you build the endpoint.
+Endpoint logic that is not built yet is marked with a `TODO:` comment that names the endpoint (for example `TODO: compare: ...`) and returns `501 Not Implemented` (except `health`, whose stub reports up). Every endpoint except `compare`, `eval`, and `health` is built. Find every open item with `grep -rn "TODO:" src/main`. Placeholder tests for each endpoint live, disabled, in `EndpointTodoTests`; move each into a real test class as you build the endpoint.
 
 | Endpoint | Status | Implement in |
 |---|---|---|
 | `POST client/register` | **Built** | `ClientService.register` |
-| `POST document/create` | **Partial**: new-name file storage and metadata creation work; ingestion is deferred. Same-name replacement changes state but returns 501 because chunk deletion is a stub | `DocumentService.create` |
+| `POST document/create` | **Built** (file storage, metadata, background ingestion; same-name replacement removes the old document's chunks after commit) | `DocumentService.create` |
 | `GET document/read` | **Built** | `DocumentService.read` |
-| `DELETE document/delete` | **Incomplete**: soft-deletes the record, then returns 501 because chunk deletion is a stub | `DocumentService.delete` |
+| `DELETE document/delete` | **Built** (soft-deletes the record and removes its chunks) | `DocumentService.delete` |
 | `GET document/list` | **Built** | `DocumentService.list` |
 | `DELETE client/delete` | **Built** (client and document record soft-deletion; stored files and index data retained) | `ClientService.delete` |
-| `GET health` | To do | `HealthService.check` |
+| `GET health` | To do (stub always reports up) | `HealthService.check` |
 | Ingestion pipeline (extract, chunk, embed, index, status) and chunk deletion | **Built** | `IngestionService` |
+| Scheduled chunk cleanup (stuck documents, leftover chunks) | **Built** | `ChunkCleanupJob` |
 | `POST ask` | **Built** (hybrid retrieval, LLM answer with cited chunks; needs `ready` documents) | `AskService.ask`, `RetrievalService.hybrid` |
 | `POST similarity` | **Built** (selectable retrieval mode, best chunk per ready document) | `AskService.similarity`, `RetrievalService.similarity` |
-| `POST compare` | **DEFERRED** (embeddings) | `SearchService.compare` |
-| `POST eval` | **DEFERRED** (embeddings) | `SearchService.eval` |
+| `POST compare` | To do | `SearchService.compare` |
+| `POST eval` | To do (`MetricsCalculator` is built) | `SearchService.eval` |
 | `POST summarize` | **Built** (map-reduce over chunks; LLM calls run sequentially) | `SummarizationService.summarize` |
-| Keyword index and RRF | **Built as components**, with tests; end-to-end ingestion/retrieval wiring is deferred | `ElasticsearchKeywordIndex`, `RrfMerger` |
-| Chunk embeddings and vector/hybrid retrieval | **DEFERRED** | `IngestionService`, `retrieval/` package |
+| Keyword index, vector store, and RRF | **Built**, used by `ask` and `similarity` | `ElasticsearchKeywordIndex`, `ElasticsearchVectorStore`, `RrfMerger`, `RetrievalService` |
 
 ### Code layout
 
 ```
 src/main/java/dev/coms4156/knowledgedrop/
   api/          controllers (wiring, params, status codes) + api/dto request/response records
-  service/      business logic; stubs carry the TODOs
-  retrieval/    VectorStore, KeywordIndex, EmbeddingClient, LlmClient, RrfMerger, RetrievalService
+  service/      business logic (including IngestionService and ChunkCleanupJob); stubs carry the TODOs
+  retrieval/    VectorStore, KeywordIndex, EmbeddingClient, LlmClient, RrfMerger, RetrievalService,
+                MetricsCalculator
   model/        JPA entities (ClientRecord, DocumentRecord) and enums
   repository/   Spring Data JPA repositories (always scoped to the owning client)
+  storage/      FileStorage (original uploads on disk)
   security/     AuthInterceptor (Bearer token -> client), TokenUtils (generate + SHA-256 hash)
   exception/    ApiException, ErrorResponse, GlobalExceptionHandler
-  config/       WebConfig (auth on /knowledgeDrop/**), AsyncConfig, KnowledgeDropProperties
+  config/       WebConfig (auth on /knowledgeDrop/**), AsyncConfig, SchedulingConfig,
+                KnowledgeDropProperties
 ```
 
 Adding an endpoint: fill in the service method (the controller, DTOs, auth, and error handling are already wired). `ClientService.register` plus `ClientServiceTest` and `ApiAuthIntegrationTest` show the pattern.
@@ -514,6 +524,7 @@ Coverage is a ratchet. The minimum starts at the current baseline and is raised 
 Ranks start at 1 and follow the list exactly as given, so pass document IDs to get document-level ranks. A relevant document counts once for recall even if it appears several times. Empty results, a question with no relevant documents, and no questions at all return 0.0 instead of failing. A k larger than the list uses the whole list, and k must be positive.
 
 Example: with relevant = {A}, the results [X, Y, A] give recall@2 = 0, recall@3 = 1 and reciprocal rank 1/3.
+
 ## Design decisions
 
 - **Empty retrieval results are successful responses.** A valid, authenticated similarity request
