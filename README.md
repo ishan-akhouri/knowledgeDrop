@@ -54,7 +54,8 @@ Protected endpoints require the token returned by registration. Register first, 
 
 - **Ingestion is deferred.** The asynchronous ingestion method currently throws a not-implemented error, which is logged after a new-name upload. The file remains readable, but its record stays `processing`; it does not become `ready` or searchable.
 - **Document deletion and same-name replacement are incomplete and excluded from the demonstrated MVP.** Both call the unimplemented `deleteChunks` method and return HTTP 501 after database changes have committed. Deletion leaves the document soft-deleted; replacement overwrites the stored file and creates a new record but does not start its ingestion. Do not treat the error as evidence that no changes occurred.
-- **Question answering, similarity, comparison, evaluation, summarization, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
+- **Question answering, similarity, comparison, evaluation, and health checks are deferred.** Their endpoint implementations currently return HTTP 501. Keyword indexing and RRF have component implementations and tests, but are not connected into a working upload-to-search API workflow.
+- **Summarizing long documents can be slow.** `POST /knowledgeDrop/summarize` is built. A document whose text exceeds one LLM context (about 100,000 characters) is summarized with several LLM calls (map, then reduce) that run one after another to stay within free-tier rate limits, so the request can take long enough to hit a client or proxy timeout. Raise the client timeout when summarizing long documents.
 
 ### Deployed instance
 
@@ -151,7 +152,7 @@ flowchart TB
     API -->|registerClient / read / list| REC
     API -->|delete / deleteClient| Stores
     API -.->|health<br/>pings Elasticsearch| Stores
-    API -.->|ask / compare / eval<br/>similarity: vector only| Retrieval
+    API -.->|ask / compare / eval<br/>similarity: selectable mode| Retrieval
     API -->|summarize| SUM[Summarize<br/>map-reduce]
 
     subgraph Ingest["Ingestion"]
@@ -299,8 +300,51 @@ Registration and health checks require no token.
 
 | Method | Endpoint | Inputs | Behavior |
 |---|---|---|---|
-| POST | `/knowledgeDrop/ask` | Token, question, optional `k` (default 5) | Runs hybrid retrieval (vector plus BM25, merged with RRF) over the client's `ready` documents, passes the top `k` chunks to an LLM, and returns the answer with citations (document ID, filename, page, snippet). Says so if nothing relevant is found. |
-| POST | `/knowledgeDrop/similarity` | Token, text to compare, optional `k` (default 5) | Embeds the input, compares it with the client's stored chunk embeddings, and returns the top `k` documents with ID, filename, similarity score, and best-matching snippet. |
+| POST | `/knowledgeDrop/ask` | Token, question, optional `k` (default 5) | Runs hybrid retrieval (vector plus BM25, merged with RRF) over the client's `ready` documents, passes the top `k` chunks to an LLM that may answer only from them, and returns the answer with citations (document ID, filename, page, snippet) for the chunks the answer cites. If nothing relevant is retrieved, or the LLM finds no answer in the chunks, returns HTTP 200 with "The answer was not found in your documents." and no citations. Returns HTTP 409 if the client has no `ready` documents, HTTP 400 for a blank question or `k` outside 1–10000, and the LLM client's HTTP 502/503 errors. |
+| POST | `/knowledgeDrop/similarity` | Token, text to compare, optional `k` (default 5), optional `mode` (default `vector`) | Searches with vector, keyword, or hybrid retrieval, and returns the top `k` documents with ID, filename, similarity score, and best-matching snippet. |
+
+#### Similarity requests
+
+Send JSON with nonblank `text` and an optional integer `k` between 1 and 10000. Omitted or null `k`
+uses `knowledgedrop.retrieval.default-k` (5 by default). The optional JSON field `mode` accepts
+`vector`, `keyword`, or `hybrid` (lowercase); omitted or null means `vector`.
+For example: `{"text":"The passage to check","k":5,"mode":"hybrid"}`.
+
+```bash
+curl -s -X POST localhost:8080/knowledgeDrop/similarity \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"text":"The passage to check for similar content.","k":5}'
+```
+
+```json
+{"results":[{"documentId":"123e4567-e89b-42d3-a456-426614174000","filename":"essay.txt","score":0.92,"snippet":"The best matching stored chunk."}]}
+```
+
+The endpoint uses the selected shared retrieval method (no LLM):
+
+| Mode | Retrieval | Meaning of `score` |
+|---|---|---|
+| `vector` (default) | Embeds the input once and searches chunk vectors | Cosine similarity, -1 to 1 |
+| `keyword` | Searches chunk text; no embedding call | BM25 relevance score |
+| `hybrid` | Combines vector and keyword rankings | Reciprocal rank fusion (RRF) score |
+
+Scores from different modes are not directly comparable; use mode-specific thresholds.
+It checks document ownership, `ready` status, and absence of soft deletion against the database.
+Each document appears once, scored by its highest-scoring retrieved chunk; `snippet` is that
+chunk's full text. Results are sorted by descending score for the selected mode; ties use
+document ID. A score is a retrieval relevance measure, not a plagiarism probability or a verdict.
+
+Like the shared retrieval pipeline, this uses a finite chunk candidate pool (vector search uses
+approximate nearest neighbors): `max(k, knowledgedrop.retrieval.candidate-pool)` (pool default 50).
+Vector and keyword return up to this many eligible chunks. Hybrid groups the complete fused
+union of both pools, without truncating that union before document grouping.
+Grouping and eligibility filtering happen before the document limit, but fewer than `k` documents
+can be returned if that pool contains too few distinct eligible documents. Increase the pool for
+collections with many chunks per document. No matches returns HTTP 200 with `{"results":[]}`.
+Missing or invalid bearer tokens return 401. Missing, null, empty, or whitespace-only `text`,
+out-of-range `k`, unsupported `mode`, and malformed JSON return 400 with an `error` and a readable `reason`.
+Elasticsearch must be running; vector and hybrid also require the embedding service. Uploaded
+documents must finish ingestion before they can appear in results.
 
 ### Search Evaluation and Summarization
 
@@ -320,6 +364,7 @@ Registration and health checks require no token.
 
 - **Insurance coverage lookup:** a program in a hospital's billing system that uploads plan documents and payer contracts with `create`, calls `ask` with coverage questions, and attaches the returned citations to the claim record. It uses `list` and `delete` to keep plan documents current.
 - **Essay originality checker:** a program in a school's submission system that calls `similarity` on each submitted essay and flags the submission when the top score exceeds a threshold. It then calls `create` to add the accepted essay to the collection. It never calls `ask`.
+- **Insurance analyst portal (built, in [`client/`](client/README.md)):** a React app for internal analysts and customer-service staff at a fictional insurer. It calls `ask`, `document/*` and `client/register` through a same-origin proxy. Its own data (accounts, question history, saved answers, document owners) lives in a separate `insurance_portal` schema in the same Postgres, served by PostgREST. It is isolated from the service and runs on its own port (`:3000`).
 
 ## Tech Stack
 
@@ -393,7 +438,7 @@ curl -s -G localhost:8080/knowledgeDrop/document/read -H "Authorization: Bearer 
 
 ### Implementation status
 
-Endpoint logic that is not built yet is marked with a `TODO:` comment that names the endpoint (for example `TODO: create: ...`) and returns `501 Not Implemented`. The AI-dependent items are marked **DEFERRED**: the providers are chosen (see Tech Stack), and the embedding service and the Gemini client exist, but the endpoints that use them are not built yet. Find every open item with `grep -rn "TODO:" src/main`. Matching disabled tests live in `EndpointTodoTests`; move each into a real test class as you build the endpoint.
+Endpoint logic that is not built yet is marked with a `TODO:` comment that names the endpoint (for example `TODO: create: ...`) and returns `501 Not Implemented`. The AI-dependent items are marked **DEFERRED**: the providers are chosen (see Tech Stack), and the embedding service and the Gemini client exist, but most endpoints that use them are not built yet (`summarize` is). Find every open item with `grep -rn "TODO:" src/main`. Matching disabled tests live in `EndpointTodoTests`; move each into a real test class as you build the endpoint.
 
 | Endpoint | Status | Implement in |
 |---|---|---|
@@ -405,11 +450,11 @@ Endpoint logic that is not built yet is marked with a `TODO:` comment that names
 | `DELETE client/delete` | **Built** (client and document record soft-deletion; stored files and index data retained) | `ClientService.delete` |
 | `GET health` | To do | `HealthService.check` |
 | Ingestion pipeline (extract, chunk, embed, index, status) and chunk deletion | **Built** | `IngestionService` |
-| `POST ask` | **DEFERRED** (LLM + embeddings) | `AskService.ask` |
-| `POST similarity` | **DEFERRED** (embeddings) | `AskService.similarity` |
+| `POST ask` | **Built** (hybrid retrieval, LLM answer with cited chunks; needs `ready` documents) | `AskService.ask`, `RetrievalService.hybrid` |
+| `POST similarity` | **Built** (selectable retrieval mode, best chunk per ready document) | `AskService.similarity`, `RetrievalService.similarity` |
 | `POST compare` | **DEFERRED** (embeddings) | `SearchService.compare` |
 | `POST eval` | **DEFERRED** (embeddings) | `SearchService.eval` |
-| `POST summarize` | **DEFERRED** (LLM) | `SummarizationService.summarize` |
+| `POST summarize` | **Built** (map-reduce over chunks; LLM calls run sequentially) | `SummarizationService.summarize` |
 | Keyword index and RRF | **Built as components**, with tests; end-to-end ingestion/retrieval wiring is deferred | `ElasticsearchKeywordIndex`, `RrfMerger` |
 | Chunk embeddings and vector/hybrid retrieval | **DEFERRED** | `IngestionService`, `retrieval/` package |
 
@@ -469,6 +514,27 @@ Coverage is a ratchet. The minimum starts at the current baseline and is raised 
 Ranks start at 1 and follow the list exactly as given, so pass document IDs to get document-level ranks. A relevant document counts once for recall even if it appears several times. Empty results, a question with no relevant documents, and no questions at all return 0.0 instead of failing. A k larger than the list uses the whole list, and k must be positive.
 
 Example: with relevant = {A}, the results [X, Y, A] give recall@2 = 0, recall@3 = 1 and reciprocal rank 1/3.
+## Design decisions
+
+- **Empty retrieval results are successful responses.** A valid, authenticated similarity request
+  returns HTTP 200 with `{"results":[]}` when the caller has no ready, non-deleted documents
+  or no eligible matches. This applies to vector, keyword, and hybrid modes and deliberately
+  replaces the original TODO requiring an error. An empty collection is a normal search outcome;
+  clients should be able to use the same response shape for empty and populated collections.
+- **Ask distinguishes "no documents" from "no answer".** A client with no ready, non-deleted
+  documents gets HTTP 409 with a reason, because there is nothing to answer from. A client with
+  ready documents whose question matches nothing, or whose matches do not contain the answer,
+  gets HTTP 200 with "The answer was not found in your documents." and an empty `citations`
+  list. The LLM is told to answer only from the numbered chunks and cite them as `[n]`; only the
+  cited chunks are returned as citations (all retrieved chunks if the answer cites none), and the
+  answer's markers are renumbered to their positions in that list, so `[n]` in the answer always
+  means the n-th citation.
+- **Compare must use the same empty-results contract when implemented.** No ready documents or
+  no matches in any mode returns HTTP 200 with
+  `{"vector":[],"keyword":[],"hybrid":[],"overlap":[]}`. When only some modes have matches,
+  the other modes return empty arrays. Compare is currently a 501 stub; its implementation TODO
+  and placeholder tests track this requirement. Invalid requests, authentication failures, and
+  retrieval dependency failures remain errors rather than being converted into empty results.
 
 ## Design Assumptions
 
@@ -485,11 +551,23 @@ with HTTP 503. Provider errors, timeouts and rate limits return HTTP 502 (one re
 The free tier may use prompts to improve Google products, so do not send sensitive documents
 through `ask` or `summarize`.
 
-One test calls the real API and runs only when the key is in your shell environment:
+Two tests call the real API and run only when the key is in your shell environment (a key that is only in `.env` does not enable them, so `./mvnw verify` stays offline):
 
 ```bash
 set -a; . ./.env; set +a
 ./mvnw -Dtest=GeminiLlmClientLiveTest test
+docker compose up -d   # SummarizeLiveTest also needs Elasticsearch and the embedding service
+./mvnw -Dtest=SummarizeLiveTest test
+```
+
+`AskLiveTest` checks that the model follows the ask prompt: it answers only from the given
+excerpts, cites them as `[n]`, and replies with the exact not-found sentence when the excerpts
+lack the answer. It reads the key from `.env` and is skipped without one. Its prompt tests need only
+the key; its end-to-end test also needs Elasticsearch and the embedding service (5 Gemini calls):
+
+```bash
+docker compose up -d
+./mvnw -Dtest=AskLiveTest test
 ```
 
 ## Embedding service

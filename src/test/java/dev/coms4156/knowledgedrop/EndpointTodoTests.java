@@ -87,28 +87,6 @@ class EndpointTodoTests {
   @Disabled("TODO(list)")
   void list_clientWithNoDocuments_returnsEmptyList() {}
 
-  // ---- POST /knowledgeDrop/ask
-  @Test
-  @Disabled("TODO(ask)")
-  void ask_returnsAnswerWithCitations() {}
-
-  @Test
-  @Disabled("TODO(ask)")
-  void ask_nothingRelevant_returnsNotFoundStatementWith200() {}
-
-  @Test
-  @Disabled("TODO(ask)")
-  void ask_clientHasNoReadyDocuments_returnsError() {}
-
-  // ---- POST /knowledgeDrop/similarity
-  @Test
-  @Disabled("TODO(similarity)")
-  void similarity_ranksDocumentsByBestChunkScore() {}
-
-  @Test
-  @Disabled("TODO(similarity)")
-  void similarity_clientHasNoReadyDocuments_returnsError() {}
-
   // ---- POST /knowledgeDrop/compare
   @Test
   @Disabled("TODO(compare)")
@@ -117,6 +95,18 @@ class EndpointTodoTests {
   @Test
   @Disabled("TODO(compare)")
   void compare_scopesResultsToCallingClient() {}
+
+  @Test
+  @Disabled("TODO(compare): HTTP 200 with four empty arrays, per README Design decisions")
+  void compare_clientHasNoReadyDocuments_returnsEmptyResultsWith200() {}
+
+  @Test
+  @Disabled("TODO(compare): HTTP 200 with four empty arrays, per README Design decisions")
+  void compare_noMatches_returnsEmptyResultsWith200() {}
+
+  @Test
+  @Disabled("TODO(compare): modes without matches must have empty arrays")
+  void compare_onlySomeModesMatch_keepsOtherModesEmpty() {}
 
   // ---- POST /knowledgeDrop/eval
   @Test
