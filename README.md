@@ -15,7 +15,7 @@ KnowledgeDrop is a REST API that works like a drop box for knowledge. The servic
 Our team used various AI models throughout development to assist with creating the initial project structure, implementing features, debugging code, reviewing changes, generating and refining tests, and improving code readability. AI also supported documentation, including API descriptions, architecture and database diagrams, README updates, setup instructions, and explanations of implemented functionality and known limitations.
 Prompts generally involved translating requirements into code, explaining implementation choices, investigating errors, suggesting fixes, identifying edge cases, generating tests, and revising documentation to match the project’s behavior. Specific prompt histories and token usage totals were not recorded in this disclosure.
 
-This documentation update used OpenAI Codex for the requests “update the stale documentation, also go through and create the client/service E2E checklist in the readme” and “remove the unimplemented /eval and /compare endpoints”. Codex reconciled the READMEs with source, wrote the manual checklist, commented out the two route annotations while retaining their service/DTO code and historical placeholder tests, and added the marked retired-route regression test. The checklist has not been executed; no manual E2E pass is claimed. Exact token usage for this update is unavailable.
+This documentation update used OpenAI Codex for the requests “update the stale documentation, also go through and create the client/service E2E checklist in the readme” and “remove the unimplemented /eval and /compare endpoints”. Codex reconciled the READMEs with source, wrote the manual checklist, commented out the two route annotations while retaining their service/DTO code and historical placeholder tests, and added the marked retired-route regression test. A complete checklist run has not been recorded; selected user-supplied manual testing screenshots are included below. Exact token usage for this update is unavailable.
 
 ## Project Management
 
@@ -337,7 +337,7 @@ documents must finish ingestion before they can appear in results.
 
 ## Client/service end-to-end checklist
 
-**Manual procedure; not yet executed.** Run this through the actual Harborline portal and service, without mocked network calls. Record each result as PASS, FAIL or BLOCKED, with the observed outcome. The automated service suite and client component tests do not substitute for this checklist. AI-assisted documentation: OpenAI Codex.
+**Manual procedure; full execution not yet recorded.** Selected demonstration results appear in the [screenshots below](#clientservice-e2e-screenshots). Run this through the actual Harborline portal and service, without mocked network calls. Record each result as PASS, FAIL or BLOCKED, with the observed outcome. The automated service suite and client component tests do not substitute for this checklist. AI-assisted documentation: OpenAI Codex.
 
 ### Preparation and fixed inputs
 
@@ -399,7 +399,7 @@ printf '%s\n' 'Harborline E2E policy: Project Juniper.' \
 
 Delete only this run's documents as above. Remove test history/bookmarks through the portal if desired. If retiring the disposable service client entirely, use the documented `DELETE /client/delete` API with its own ID/token after all tests; the portal does not expose that operation. Do not delete a shared client. Restore any prior test-portal configuration and sign out both sessions. Do not wipe database volumes as part of this checklist. Before rerunning, restore the fixtures using the preparation block and register a fresh service client in the dedicated test portal; old history entries can be distinguished by timestamp.
 
-For each run, copy the following into a dated result file under `reports/e2e/` and link the completed evidence here. **No completed run is included yet.** Never check a case off merely because the automated suite passed.
+For each run, copy the following into a dated result file under `reports/e2e/` and link the completed evidence here. **No complete E01–E17 run is included yet; the screenshots below document selected scenarios.** Never check a case off merely because the automated suite passed.
 
 ```text
 Run date/time and tester:
@@ -415,6 +415,40 @@ Cleanup completed / remaining test data:
 ```
 
 This covers every service endpoint used by the portal: registration, health, create, list, read, delete, ask and summarize. The separate similarity and client-deletion endpoints require service API tests; they are not portal workflows. Compare and eval have disabled route mappings.
+
+### Client/service E2E screenshots
+
+These user-supplied screenshots show selected manual scenarios in the deployed Harborline portal. They use the existing policy library rather than the Juniper/Cedar fixtures above. Captions describe the visible inputs and results; the images do not record HTTP statuses or establish a complete E01–E17 checklist pass.
+
+<!-- E2E: portal sign-in form with a masked password. -->
+![Portal login page with a username entered and password masked](reports/e2e/login.png)
+
+**Portal login:** The sign-in page accepts an analyst username and password, with the password masked. This shows the login step used before accessing the portal workflows; the image captures the form before sign-in, not the authentication result.
+
+<!-- E2E: administrator prepares an analyst account and selects its role. -->
+![Administrator creating an analyst account with username, display name, department and role](reports/e2e/user-creation.png)
+
+**User creation:** The administrator fills in username `Joe1`, display name `Joe Smith`, department `Accounting`, and a masked temporary password. The role selector offers **Analyst** and **Administrator**, with **Analyst** selected. This demonstrates the account-creation form used to prepare separate portal users; the screenshot precedes clicking **Create account** and does not show a completed creation. These are portal accounts, separate from the company's knowledgeDrop service client.
+
+<!-- E2E: question input and source-count selection before submission. -->
+![Ask form with the 340B claims question and five sources selected](reports/e2e/ask-question.png)
+
+**Question submission:** The user enters “What are the submission requirements for 340B claims?” with **Sources to use: 5**. This shows the portal inputs for the question-answering workflow exercised in E07/E08; the resulting answer is shown next.
+
+<!-- E2E: returned answer, numbered citations and source excerpts. -->
+![Answer to the 340B question with numbered citations and policy excerpts](reports/e2e/ask-answer-sources.png)
+
+**Answer with sources:** The portal displays an answer with `[1]` and `[2]` citations, excerpts from `340b-claims-policy.md`, and **Download source** links. This demonstrates rendering the service's answer and supporting citations. The screenshot shows the download controls, not a verified file download.
+
+<!-- E2E: no-answer response for a question outside the document library. -->
+![Weather question returning no answer and no relevant internal documentation](reports/e2e/ask-no-answer.png)
+
+**No answer in the documents:** Asking “test tell me the weather” displays “The answer was not found in your documents.” and “No relevant internal documentation found.” This demonstrates the no-answer behavior covered by E09, using a different question.
+
+<!-- E2E: library state and visible confirmation after document deletion. -->
+![Document library showing Ready documents and confirmation that test.txt was deleted](reports/e2e/library-deletion.png)
+
+**Document listing and deletion:** The library displays documents with **Ready** status and the confirmation `Deleted “test.txt”.` This demonstrates the visible listing and deletion outcomes relevant to E05/E16. Cross-session removal and subsequent download rejection require the separate checklist checks.
 
 ## Tech Stack
 
